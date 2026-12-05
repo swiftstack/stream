@@ -2,11 +2,9 @@ extension BufferedInputStream: StreamReader {
     public func cache(count: Int) async throws -> Bool {
         if count > buffered {
             try ensure(count: count)
-            guard try await feed() && buffered >= count else {
-                return false
-            }
+            while buffered < count, try await feed() {}
         }
-        return true
+        return buffered >= count
     }
 
     public func peek() async throws -> UInt8 {
@@ -22,7 +20,8 @@ extension BufferedInputStream: StreamReader {
     ) async throws -> T {
         if count > buffered {
             try ensure(count: count)
-            guard try await feed() && buffered >= count else {
+            while buffered < count, try await feed() {}
+            guard buffered >= count else {
                 throw StreamError.insufficientData
             }
         }
@@ -133,7 +132,7 @@ extension BufferedInputStream {
             rest -= read
         }
         advanceWritePosition(by: read)
-        advanceReadPosition(by: -rest)
+        advanceReadPosition(by: read + rest)
     }
 
     public func consume(_ byte: UInt8) async throws -> Bool {
