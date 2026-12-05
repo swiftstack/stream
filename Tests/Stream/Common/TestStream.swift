@@ -1,6 +1,6 @@
 import Stream
 
-class TestStream: Stream {
+final class TestStream: Stream {
     var bytes = [UInt8]()
 
     func read(

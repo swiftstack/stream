@@ -66,3 +66,54 @@ func bufferedOutputStreamDefaultCapacity() async throws {
     #expect(stream.allocated == 256)
     #expect(stream.buffered == 0)
 }
+
+
+@Test("output stream partial write")
+func outputPartialWrite() async throws {
+    let base = PartialOutputStream(maxWrite: 3)
+    let stream = BufferedOutputStream(baseStream: base, capacity: 8)
+    try await stream.write([UInt8](repeating: 1, count: 20))
+    try await stream.flush()
+    #expect(base.bytes.count == 20)
+}
+
+@Test("flush with zero-byte base write")
+func flushZeroWrite() async throws {
+    let base = ZeroOutputStream()
+    let stream = BufferedOutputStream(baseStream: base, capacity: 8)
+    try await stream.write([UInt8](repeating: 1, count: 4))
+    // must not hang; should throw or complete
+    await #expect(throws: (any Error).self) {
+        try await stream.flush()
+    }
+}
+
+// MARK: - helpers
+
+final class PartialOutputStream: OutputStream {
+    var bytes: [UInt8] = []
+    let maxWrite: Int
+
+    init(maxWrite: Int) {
+        self.maxWrite = maxWrite
+    }
+
+    func write(
+        from buffer: UnsafeRawPointer,
+        byteCount: Int
+    ) -> Int {
+        let n = min(maxWrite, byteCount)
+        let buf = UnsafeRawBufferPointer(start: buffer, count: n)
+        bytes.append(contentsOf: buf)
+        return n
+    }
+}
+
+final class ZeroOutputStream: OutputStream {
+    func write(
+        from buffer: UnsafeRawPointer,
+        byteCount: Int
+    ) -> Int {
+        return 0
+    }
+}

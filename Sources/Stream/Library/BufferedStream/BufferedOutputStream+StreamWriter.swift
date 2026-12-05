@@ -17,7 +17,10 @@ extension BufferedOutputStream: StreamWriter {
     public func write(_ buffer: UnsafeRawPointer, byteCount: Int) async throws {
         var written = 0
         while written < byteCount {
-            let count: Int = try await write(from: buffer, byteCount: byteCount)
+            let count = try await write(
+                from: buffer.advanced(by: written),
+                byteCount: byteCount - written
+            )
             guard count > 0 else {
                 throw StreamError.insufficientData
             }

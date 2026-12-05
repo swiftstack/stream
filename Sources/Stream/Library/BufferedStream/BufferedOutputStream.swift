@@ -66,11 +66,15 @@ extension BufferedOutputStream: OutputStream {
     }
 
     public func flush() async throws {
-        var sent = 0
-        while sent < buffered {
-            sent += try await baseStream.write(
-                from: storage.advanced(by: sent),
-                byteCount: buffered - sent)
+        var total = 0
+        while total < buffered {
+            let sent = try await baseStream.write(
+                from: storage.advanced(by: total),
+                byteCount: buffered - total)
+            guard sent > 0 else {
+                throw StreamError.notEnoughSpace
+            }
+            total += sent
         }
         buffered = 0
     }
