@@ -245,3 +245,21 @@ func memoryStreamByte() async throws {
         _ = try stream.write(UInt8(42))
     }
 }
+
+@Test("MemoryStream non-expandable write byte")
+func memoryStreamNonExpandable() throws {
+    let stream = MemoryStream(capacity: 2)
+    try stream.write([UInt8](repeating: 1, count: 2))
+    #expect(throws: (any Error).self) {
+        try stream.write(UInt8(1))
+    }
+}
+
+@Test("MemoryStream init from bytes")
+func memoryStreamInitFromBytes() throws {
+    let stream = MemoryStream([1, 2, 3, 4, 5])
+    #expect(stream.position == 0)
+    #expect(stream.capacity == 5)
+    let bytes = try stream.read(count: 5)
+    #expect(bytes == [1, 2, 3, 4, 5])
+}
