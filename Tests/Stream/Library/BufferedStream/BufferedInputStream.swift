@@ -169,3 +169,47 @@ final class SeekableInputStream: InputStream, Seekable {
         }
     }
 }
+
+@Test("seek forward past the buffered window")
+func seekForwardPastBuffered() async throws {
+    let base = SeekableInputStream(Array(0..<16))
+    let stream = BufferedInputStream(baseStream: base, capacity: 4)
+
+    _ = try await stream.read(count: 2)
+    #expect(stream.buffered == 2)
+    #expect(base.position == 4)
+
+    try await stream.seek(to: 8, from: .current)
+    #expect(stream.buffered == 0)
+    #expect(base.position == 10)
+    #expect(try stream.position == 10)
+    #expect(try await stream.read(count: 1) == [10])
+}
+
+@Test("seek inside the buffered window")
+func seekInsideBuffered() async throws {
+    let base = SeekableInputStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    let stream = BufferedInputStream(baseStream: base, capacity: 8)
+
+    _ = try await stream.read(count: 2)
+    #expect(stream.buffered == 6)
+
+    try await stream.seek(to: 3, from: .current)
+    #expect(stream.buffered == 3)
+    #expect(try stream.position == 5)
+    #expect(try await stream.read(count: 1) == [5])
+}
+
+@Test("position")
+func bufferedInputStreamPosition() async throws {
+    let base = SeekableInputStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    let stream = BufferedInputStream(baseStream: base, capacity: 4)
+
+    #expect(try stream.position == 0)
+    _ = try await stream.read(count: 1)
+    #expect(stream.buffered == 3)
+    #expect(try stream.position == 1)
+    _ = try await stream.read(count: 3)
+    #expect(stream.buffered == 0)
+    #expect(try stream.position == 4)
+}

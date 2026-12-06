@@ -117,3 +117,30 @@ final class ZeroOutputStream: OutputStream {
         return 0
     }
 }
+
+@Test("BufferedOutputStream position accounts for buffered bytes")
+func bufferedOutputStreamPosition() async throws {
+    let base = MemoryStream()
+    let stream = BufferedOutputStream(baseStream: base, capacity: 8)
+
+    #expect(try stream.position == 0)
+    try await stream.write([1, 2, 3])
+    #expect(base.position == 0)
+    #expect(try stream.position == 3)
+
+    try await stream.flush()
+    #expect(try stream.position == 3)
+}
+
+@Test("BufferedOutputStream seek flushes before moving")
+func bufferedOutputStreamSeekFlushes() async throws {
+    let base = MemoryStream()
+    let stream = BufferedOutputStream(baseStream: base, capacity: 8)
+
+    try await stream.write([1, 2, 3])
+    try await stream.seek(to: 0, from: .begin)
+
+    #expect(stream.buffered == 0)
+    #expect(base.position == 0)
+    #expect(try await base.read(count: 3) == [1, 2, 3])
+}

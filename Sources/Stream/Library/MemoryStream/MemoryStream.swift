@@ -166,7 +166,7 @@ extension MemoryStream: Seekable {
         switch origin {
         case .begin: position = offset
         case .current: position = self.position + offset
-        case .end: position = self.capacity + offset
+        case .end: position = byteCount + offset
         }
 
         switch position {

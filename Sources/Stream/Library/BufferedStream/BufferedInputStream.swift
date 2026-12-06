@@ -144,12 +144,25 @@ extension BufferedInputStream: InputStream {
 }
 
 extension BufferedInputStream: Seekable where BaseStream: Seekable {
+    public var position: Int {
+        get throws {
+            try baseStream.position - buffered
+        }
+    }
+
     public func seek(to offset: Int, from origin: SeekOrigin) async throws {
         switch origin {
         case .current where offset == 0:
             return
-        case .current where offset > 0 && buffered > offset:
-            try await consume(count: offset)
+
+        case .current where offset >= 0 && offset <= buffered:
+            advanceReadPosition(by: offset)
+
+        case .current where offset > buffered:
+            let delta = offset - buffered
+            clear()
+            try await baseStream.seek(to: delta, from: .current)
+
         default:
             clear()
             try await baseStream.seek(to: offset, from: origin)
@@ -158,6 +171,12 @@ extension BufferedInputStream: Seekable where BaseStream: Seekable {
 }
 
 extension BufferedOutputStream: Seekable where BaseStream: Seekable {
+    public var position: Int {
+        get throws {
+            try baseStream.position + buffered
+        }
+    }
+
     public func seek(to offset: Int, from origin: SeekOrigin) async throws {
         switch origin {
         case .current where offset == 0:
@@ -170,8 +189,25 @@ extension BufferedOutputStream: Seekable where BaseStream: Seekable {
 }
 
 extension BufferedStream: Seekable where BaseStream: Seekable {
+    public var position: Int {
+        get throws {
+            guard outputStream.buffered == 0 || inputStream.buffered == 0 else {
+                throw StreamError.ambiguousPosition
+            }
+            return outputStream.buffered > 0 
+                ? try outputStream.position 
+                : try inputStream.position
+        }
+    }
+
     public func seek(to offset: Int, from origin: SeekOrigin) async throws {
-        try await inputStream.seek(to: offset, from: origin)
-        try await outputStream.seek(to: offset, from: origin)
+        switch origin {
+        case .current where offset == 0:
+            return
+        default:
+            try await outputStream.flush()
+            inputStream.clear()
+            try await inputStream.baseStream.seek(to: offset, from: origin)
+        }
     }
 }

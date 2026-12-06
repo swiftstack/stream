@@ -426,3 +426,27 @@ func memoryStreamReadToStopsAtWrittenData() throws {
     #expect(read == 3)
     #expect(Array(buffer[..<read]) == Array("abc".utf8))
 }
+
+@Test("MemoryStream seek to end counts written data, not capacity")
+func memoryStreamSeekEndUsesByteCount() async throws {
+    let stream = MemoryStream(capacity: 16)
+
+    try stream.seek(to: 0, from: .end)
+    #expect(stream.position == 0)
+
+    #expect(throws: StreamError.invalidSeekOffset) {
+        try stream.seek(to: -1, from: .end)
+    }
+
+    _ = try stream.write(from: [1, 2, 3, 4, 5], byteCount: 5)
+
+    try stream.seek(to: -2, from: .end)
+    #expect(stream.position == 3)
+
+    try stream.seek(to: 2, from: .end)
+    #expect(stream.position == 7)
+
+    #expect(throws: StreamError.invalidSeekOffset) {
+        try stream.seek(to: 12, from: .end)
+    }
+}
