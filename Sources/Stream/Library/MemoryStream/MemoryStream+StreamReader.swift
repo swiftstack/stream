@@ -185,7 +185,7 @@ extension MemoryStream {
         while predicate: (UInt8) -> Bool,
         body: (UnsafeRawBufferPointer) throws -> T
     ) throws -> T {
-        return try read(mode: .untilEnd, while: predicate, body: body)
+        try read(mode: .untilEnd, while: predicate, body: body)
     }
 
     @inline(__always)
@@ -198,12 +198,12 @@ extension MemoryStream {
 
 extension MemoryStream {
     public func read(until byte: UInt8) throws -> [UInt8] {
-        return try read(until: byte, body: [UInt8].init)
+        try read(until: byte, body: [UInt8].init)
     }
 
     @inlinable
     public func read(count: Int) throws -> [UInt8] {
-        return try read(count: count, body: [UInt8].init)
+        try read(count: count, body: [UInt8].init)
     }
 
     @inlinable
@@ -211,7 +211,7 @@ extension MemoryStream {
         mode: PredicateMode = .untilEnd,
         while predicate: (UInt8) -> Bool
     ) throws -> [UInt8] {
-        return try read(mode: mode, while: predicate, body: [UInt8].init)
+        try read(mode: mode, while: predicate, body: [UInt8].init)
     }
 }
 
@@ -243,7 +243,7 @@ extension MemoryStream {
 
     @inlinable
     public func readLine() throws -> String? {
-        return try readLine(as: UTF8.self)
+        try readLine(as: UTF8.self)
     }
 
     @inlinable

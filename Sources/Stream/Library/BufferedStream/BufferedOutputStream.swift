@@ -7,7 +7,7 @@ public class BufferedOutputStream<BaseStream: OutputStream> {
     public internal(set) var buffered: Int
 
     var available: Int {
-        return allocated - buffered
+        allocated - buffered
     }
 
     public init(baseStream: BaseStream, capacity: Int = 256) {

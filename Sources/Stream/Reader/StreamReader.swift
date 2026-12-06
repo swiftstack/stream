@@ -101,7 +101,7 @@ extension StreamReader {
         while predicate: (UInt8) -> Bool,
         body: (UnsafeRawBufferPointer) throws -> T
     ) async throws -> T {
-        return try await read(mode: .untilEnd, while: predicate, body: body)
+        try await read(mode: .untilEnd, while: predicate, body: body)
     }
 
     @inline(__always)
@@ -114,12 +114,12 @@ extension StreamReader {
 
 extension StreamReader {
     public func read(until byte: UInt8) async throws -> [UInt8] {
-        return try await read(until: byte, body: [UInt8].init)
+        try await read(until: byte, body: [UInt8].init)
     }
 
     @inlinable
     public func read(count: Int) async throws -> [UInt8] {
-        return try await read(count: count, body: [UInt8].init)
+        try await read(count: count, body: [UInt8].init)
     }
 
     @inlinable
@@ -127,7 +127,7 @@ extension StreamReader {
         mode: PredicateMode = .untilEnd,
         while predicate: (UInt8) -> Bool
     ) async throws -> [UInt8] {
-        return try await read(mode: mode, while: predicate, body: [UInt8].init)
+        try await read(mode: mode, while: predicate, body: [UInt8].init)
     }
 }
 
@@ -159,7 +159,7 @@ extension StreamReader {
 
     @inlinable
     public func readLine() async throws -> String? {
-        return try await readLine(as: UTF8.self)
+        try await readLine(as: UTF8.self)
     }
 
     @inlinable

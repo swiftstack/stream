@@ -26,13 +26,13 @@ public class BufferedInputStream<BaseStream: InputStream> {
 
     public var buffered: Int {
         @inline(__always) get {
-            return readPosition.distance(to: writePosition)
+            readPosition.distance(to: writePosition)
         }
     }
 
     public var used: Int {
         @inline(__always) get {
-            return storage.distance(to: writePosition)
+            storage.distance(to: writePosition)
         }
     }
 

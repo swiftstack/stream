@@ -26,6 +26,6 @@ extension StreamReader {
 
     @inlinable
     public func readUntilEnd(as type: String.Type) async throws -> String {
-        return try await read(mode: .untilEnd, while: { _ in true }, as: type)
+        try await read(mode: .untilEnd, while: { _ in true }, as: type)
     }
 }

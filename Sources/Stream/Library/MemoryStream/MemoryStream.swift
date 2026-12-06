@@ -10,22 +10,22 @@ public final class MemoryStream {
     public internal(set) var byteCount = 0
 
     public var capacity: Int {
-        return buffer.count
+        buffer.count
     }
 
     /// Number of bytes that can still be written at the current position.
     public var available: Int {
-        return buffer.count - position
+        buffer.count - position
     }
 
     /// Number of bytes left to read at the current position.
     public var remain: Int {
-        return max(0, byteCount - position)
+        max(0, byteCount - position)
     }
 
     /// `true` when the cursor is at or past the end of the written data.
     public var isEOF: Bool {
-        return position >= byteCount
+        position >= byteCount
     }
 
     /// Expandable stream with reserved capacity

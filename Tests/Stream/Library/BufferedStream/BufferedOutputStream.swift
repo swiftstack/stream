@@ -114,7 +114,7 @@ final class ZeroOutputStream: OutputStream {
         from buffer: UnsafeRawPointer,
         byteCount: Int
     ) -> Int {
-        return 0
+        0
     }
 }
 
