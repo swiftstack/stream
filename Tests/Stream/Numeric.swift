@@ -4,8 +4,6 @@ import Stream
 @Test("Numeric Int")
 func int() async throws {
     #expect(try await MemoryStream("42").parse(Int.self) == 42)
-//    #expect(try await MemoryStream("3.14").parse(Int.self) == 3)
-//    #expect(try await MemoryStream("-42").parse(Int.self) == -42)
 }
 
 @Test("Numeric Double")

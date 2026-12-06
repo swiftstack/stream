@@ -29,8 +29,8 @@ private class TestStreamWithLimit: InputStream {
     }
 }
 
-@Test("BufferedStreamReader read")
-func bufferedStreamReaderRead() async throws {
+@Test("BufferedInputStream+StreamReader read")
+func bufferedInputStreamReaderRead() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(),
         capacity: 1)
@@ -88,8 +88,8 @@ func bufferedStreamReaderRead() async throws {
     #expect(stream.allocated == 40)
 }
 
-@Test("BufferedStreamReader read reserving capacity")
-func bufferedStreamReaderReadReservingCapacity() async throws {
+@Test("BufferedInputStream+StreamReader read reserving capacity")
+func bufferedInputStreamReaderReadReservingCapacity() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(),
         capacity: 10)
@@ -107,8 +107,8 @@ func bufferedStreamReaderReadReservingCapacity() async throws {
     #expect(stream.writePosition == stream.storage)
 }
 
-@Test("BufferedStreamReader read fixed capacity")
-func bufferedStreamReaderReadFixedCapacity() async throws {
+@Test("BufferedInputStream+StreamReader read fixed capacity")
+func bufferedInputStreamReaderReadFixedCapacity() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(),
         capacity: 10,
@@ -140,8 +140,8 @@ func bufferedStreamReaderReadFixedCapacity() async throws {
     #expect(stream.writePosition == stream.storage + 10)
 }
 
-@Test("BufferedStreamReader read byte")
-func bufferedStreamReaderReadByte() async throws {
+@Test("BufferedInputStream+StreamReader read byte")
+func bufferedInputStreamReaderReadByte() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(byteLimit: 4),
         capacity: 2)
@@ -156,8 +156,8 @@ func bufferedStreamReaderReadByte() async throws {
     }
 }
 
-@Test("BufferedStreamReader read while")
-func bufferedStreamReaderReadWhile() async throws {
+@Test("BufferedInputStream+StreamReader read while")
+func bufferedInputStreamReaderReadWhile() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(),
         capacity: 5)
@@ -175,8 +175,8 @@ func bufferedStreamReaderReadWhile() async throws {
     #expect(stream.writePosition == stream.storage + 26)
 }
 
-@Test("BufferedStreamReader read until end")
-func bufferedStreamReaderReadUntilEnd() async throws {
+@Test("BufferedInputStream+StreamReader read until end")
+func bufferedInputStreamReaderReadUntilEnd() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(byteLimit: 5),
         capacity: 5)
@@ -190,8 +190,8 @@ func bufferedStreamReaderReadUntilEnd() async throws {
     _ = try await stream.read(mode: .untilEnd, while: { $0 == 1 })
 }
 
-@Test("BufferedStreamReader read until")
-func bufferedStreamReaderReadUntil() async throws {
+@Test("BufferedInputStream+StreamReader read until")
+func bufferedInputStreamReaderReadUntil() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(),
         capacity: 5)
@@ -209,8 +209,8 @@ func bufferedStreamReaderReadUntil() async throws {
     #expect(stream.writePosition == stream.storage + 26)
 }
 
-@Test("BufferedStreamReader peek")
-func bufferedStreamReaderPeek() async throws {
+@Test("BufferedInputStream+StreamReader peek")
+func bufferedInputStreamReaderPeek() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(byteLimit: 10),
         capacity: 10,
@@ -232,8 +232,8 @@ func bufferedStreamReaderPeek() async throws {
     #expect(try await stream.cache(count: 5) == false)
 }
 
-@Test("BufferedStreamReader consume")
-func bufferedStreamReaderConsume() async throws {
+@Test("BufferedInputStream+StreamReader consume")
+func bufferedInputStreamReaderConsume() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(),
         capacity: 10)
@@ -256,8 +256,8 @@ func bufferedStreamReaderConsume() async throws {
     #expect(stream.writePosition == stream.storage + 10)
 }
 
-@Test("BufferedStreamReader consume not expandable")
-func bufferedStreamReaderConsumeNotExpandable() async throws {
+@Test("BufferedInputStream+StreamReader consume not expandable")
+func bufferedInputStreamReaderConsumeNotExpandable() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(),
         capacity: 10,
@@ -280,8 +280,8 @@ func bufferedStreamReaderConsumeNotExpandable() async throws {
     #expect(stream.writePosition == stream.storage)
 }
 
-@Test("BufferedStreamReader consume byte")
-func bufferedStreamReaderConsumeByte() async throws {
+@Test("BufferedInputStream+StreamReader consume byte")
+func bufferedInputStreamReaderConsumeByte() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(byteLimit: 2))
     #expect(stream.buffered == 0)
@@ -300,78 +300,26 @@ func bufferedStreamReaderConsumeByte() async throws {
     }
 }
 
-@Test("BufferedStreamReader consume while")
-func bufferedStreamReaderConsumeWhile() async throws {
-    let stream = BufferedInputStream(
-        baseStream: TestStreamWithLimit(),
-        capacity: 2)
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
-    #expect(stream.allocated == 2)
-    #expect(stream.buffered == 0)
-
-    try await stream.consume(while: { $0 == 1 || $0 == 2 })
-
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage + 2)
-    #expect(stream.allocated == 2)
-    #expect(stream.buffered == 2)
-
-    let buffer = try await stream.read(count: 10)
-    #expect(stream.allocated == 24)
-    #expect(stream.buffered == 14)
-
-    #expect(
-        [UInt8](buffer)
-        ==
-        [UInt8](repeating: 3, count: 2)
-        +
-        [UInt8](repeating: 4, count: 8))
-    #expect(stream.readPosition == stream.storage + 10)
-    #expect(stream.writePosition == stream.storage + 24)
+@Test("BufferedInputStream+StreamReader consume while")
+func bufferedInputStreamReaderConsumeWhile() async throws {
+    try await checkConsume { try await $0.consume(while: { $0 == 1 || $0 == 2 }) }
 }
 
-@Test("BufferedStreamReader consume until")
-func bufferedStreamReaderConsumeUntil() async throws {
-    let stream = BufferedInputStream(
-        baseStream: TestStreamWithLimit(),
-        capacity: 2)
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
-    #expect(stream.allocated == 2)
-    #expect(stream.buffered == 0)
-
-    try await stream.consume(until: 3)
-
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage + 2)
-    #expect(stream.allocated == 2)
-    #expect(stream.buffered == 2)
-
-    let buffer = try await stream.read(count: 10)
-    #expect(stream.allocated == 24)
-    #expect(stream.buffered == 14)
-
-    #expect(
-        [UInt8](buffer)
-        ==
-        [UInt8](repeating: 3, count: 2)
-        +
-        [UInt8](repeating: 4, count: 8))
-    #expect(stream.readPosition == stream.storage + 10)
-    #expect(stream.writePosition == stream.storage + 24)
+@Test("BufferedInputStream+StreamReader consume until")
+func bufferedInputStreamReaderConsumeUntil() async throws {
+    try await checkConsume { try await $0.consume(until: 3) }
 }
 
-@Test("BufferedStreamReader consume empty")
-func bufferedStreamReaderConsumeEmpty() async throws {
+@Test("BufferedInputStream+StreamReader consume empty")
+func bufferedInputStreamReaderConsumeEmpty() async throws {
     let stream = BufferedInputStream(baseStream: MemoryStream([]))
     await #expect(throws: StreamError.insufficientData) {
         try await stream.consume(count: 1)
     }
 }
 
-@Test("BufferedStreamReader feed less than read count")
-func bufferedStreamReaderFeedLessThanReadCount() async throws {
+@Test("BufferedInputStream+StreamReader feed less than read count")
+func bufferedInputStreamReaderFeedLessThanReadCount() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(byteLimit: 20),
         capacity: 10)
@@ -382,8 +330,8 @@ func bufferedStreamReaderFeedLessThanReadCount() async throws {
     #expect([UInt8](buffer) == [UInt8](repeating: 1, count: 20))
 }
 
-@Test("BufferedStreamReader advance position before callback")
-func bufferedStreamReaderAdvancePositionBeforeCallback() async throws {
+@Test("BufferedInputStream+StreamReader advance position before callback")
+func bufferedInputStreamReaderAdvancePositionBeforeCallback() async throws {
     let stream = BufferedInputStream(
         baseStream: MemoryStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]))
     try await stream.readUntilEnd { _ in
@@ -391,12 +339,38 @@ func bufferedStreamReaderAdvancePositionBeforeCallback() async throws {
     }
 }
 
-@Test("BufferedStreamReader readLine()")
-func bufferedStreamReaderReaderReadLine() async throws {
+@Test("BufferedInputStream+StreamReader readLine()")
+func bufferedInputStreamReaderReadLine() async throws {
     let stream = BufferedInputStream(
         baseStream: MemoryStream("line1\r\nline2\n"))
     let line1 = try await stream.readLine()
     let line2 = try await stream.readLine()
     #expect(line1 == "line1")
     #expect(line2 == "line2")
+}
+
+private func checkConsume(
+    _ consume: (BufferedInputStream<TestStreamWithLimit>) async throws -> Void
+) async throws {
+    let stream = BufferedInputStream(
+        baseStream: TestStreamWithLimit(),
+        capacity: 2)
+
+    try await consume(stream)
+
+    #expect(stream.readPosition == stream.storage)
+    #expect(stream.writePosition == stream.storage + 2)
+    #expect(stream.buffered == 2)
+
+    let buffer = try await stream.read(count: 10)
+    #expect(stream.allocated == 24)
+    #expect(stream.buffered == 14)
+    #expect(
+        [UInt8](buffer)
+        ==
+        [UInt8](repeating: 3, count: 2)
+        +
+        [UInt8](repeating: 4, count: 8))
+    #expect(stream.readPosition == stream.storage + 10)
+    #expect(stream.writePosition == stream.storage + 24)
 }
