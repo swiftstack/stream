@@ -62,9 +62,10 @@ extension MemoryStream: StreamReader {
         while predicate: (UInt8) -> Bool,
         body: (UnsafeRawBufferPointer) throws -> T
     ) throws -> T {
+        let end = remain
         var read = 0
         while true {
-            if read == remain {
+            if read >= end {
                 if mode == .untilEnd { break }
                 throw StreamError.insufficientData
             }
@@ -98,7 +99,7 @@ extension MemoryStream: StreamReader {
         while predicate: (UInt8) -> Bool
     ) throws {
         while true {
-            if position == capacity {
+            if remain == 0 {
                 if mode == .untilEnd { break }
                 throw StreamError.insufficientData
             }

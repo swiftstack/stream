@@ -1,13 +1,15 @@
 extension MemoryStream: StreamWriter {
     public func write(_ byte: UInt8) throws {
-        if remain <= 0 && expandable {
+        if available <= 0 && expandable {
             reallocate(reserving: 1)
         }
-        guard remain > 0 else {
+        guard available > 0 else {
             throw StreamError.notEnoughSpace
         }
+        zeroFillGap()
         buffer[position] = byte
         position += 1
+        byteCount = max(byteCount, position)
     }
 
     public func write<T: FixedWidthInteger>(_ value: T) throws {
