@@ -252,6 +252,19 @@ func memoryStreamTrivial() async throws {
     #expect(try stream.read(UInt64.self) == UInt64.max)
 }
 
+@Test("MemoryStream read signed")
+func memoryStreamReadSigned() async throws {
+    let stream = MemoryStream(reservingCapacity: 7)
+    try stream.write(Int8.min)
+    try stream.write(Int16.min)
+    try stream.write(Int32.min)
+
+    try stream.seek(to: 0, from: .begin)
+    #expect(try stream.read(Int8.self) == Int8.min)
+    #expect(try stream.read(Int16.self) == Int16.min)
+    #expect(try stream.read(Int32.self) == Int32.min)
+}
+
 @Test("MemoryStream buffer")
 func memoryStreamBuffer() async throws {
     let stream = MemoryStream(capacity: 4)

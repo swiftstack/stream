@@ -37,7 +37,7 @@ extension MemoryStream: StreamReader {
         try ensure(count: count)
         var result: T = 0
         for offset in 0..<count {
-            result = result &<< 8 | T(storage[position + offset])
+            result = result &<< 8 | T(truncatingIfNeeded: storage[position + offset])
         }
         advance(by: count)
         return result
