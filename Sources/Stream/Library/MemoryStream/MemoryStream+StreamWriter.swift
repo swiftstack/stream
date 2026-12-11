@@ -1,3 +1,5 @@
+import UniqueString
+
 extension MemoryStream: StreamWriter {
     public func write(_ byte: UInt8) throws {
         if available <= 0 && expandable {
@@ -7,18 +9,30 @@ extension MemoryStream: StreamWriter {
             throw StreamError.notEnoughSpace
         }
         zeroFillGap()
-        buffer[position] = byte
+        storage[position] = byte
         position += 1
         byteCount = max(byteCount, position)
     }
 
     public func write<T: FixedWidthInteger>(_ value: T) throws {
-        var value = value.bigEndian
-        try withUnsafeBytes(of: &value, write)
+        let size = MemoryLayout<T>.size
+        if size > available && expandable {
+            reallocate(reserving: size)
+        }
+        guard size <= available else {
+            throw StreamError.notEnoughSpace
+        }
+        zeroFillGap()
+        for offset in 0..<size {
+            let shift = (size - 1 - offset) * 8
+            storage[position + offset] = UInt8(truncatingIfNeeded: value >> shift)
+        }
+        position += size
+        byteCount = max(byteCount, position)
     }
 
-    public func write(_ bytes: UnsafeRawPointer, byteCount: Int) throws {
-        guard try write(from: bytes, byteCount: byteCount) == byteCount else {
+    public func write(_ bytes: Span<UInt8>) throws {
+        guard try write(from: bytes) == bytes.count else {
             throw StreamError.notEnoughSpace
         }
     }
@@ -28,20 +42,17 @@ extension MemoryStream: StreamWriter {
 }
 
 extension MemoryStream {
-    public func write(_ bytes: UnsafeRawBufferPointer) throws {
-        try write(bytes.baseAddress!, byteCount: bytes.count)
-    }
-
     public func write(_ bytes: [UInt8]) throws {
-        try bytes.withUnsafeBufferPointer { pointer in
-            try write(pointer.baseAddress!, byteCount: pointer.count)
-        }
+        try write(bytes.span)
     }
 
     public func write(_ string: String) throws {
-        var string = string
-        try string.withUTF8 { bytes in
-            try write(bytes.baseAddress!, byteCount: bytes.count)
+        try write([UInt8](string.utf8))
+    }
+
+    public func write(_ string: borrowing UniqueString) throws {
+        try string.withUTF8Span { source in
+            try write(source)
         }
     }
 }

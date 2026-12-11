@@ -1,13 +1,30 @@
+import UniqueString
+
 public extension MemoryStream {
-    convenience init(_ bytes: [UInt8]) {
+    convenience init(_ bytes: Span<UInt8>) {
         self.init(capacity: bytes.count)
-        try! self.write(bytes)
-        try! self.seek(to: 0, from: .begin)
+        guard !bytes.isEmpty else { return }
+        storage.replaceSubrange(0..<bytes.count, copying: bytes)
+        byteCount = bytes.count
+    }
+
+    convenience init(_ bytes: borrowing UniqueArray<UInt8>) {
+        self.init(capacity: bytes.count)
+        guard bytes.count > 0 else { return }
+        storage.replaceSubrange(0..<bytes.count, copying: bytes.span)
+        byteCount = bytes.count
     }
 
     convenience init(_ string: String) {
-        self.init(capacity: string.utf8.count)
-        try! self.write([UInt8](string.utf8))
-        try! self.seek(to: 0, from: .begin)
+        self.init(UniqueString(decoding: Array(string.utf8)))
+    }
+
+    convenience init(_ string: borrowing UniqueString) {
+        self.init(capacity: string.utf8Count)
+        string.withUTF8Span { source in
+            guard !source.isEmpty else { return }
+            storage.replaceSubrange(0..<source.count, copying: source)
+            byteCount = source.count
+        }
     }
 }

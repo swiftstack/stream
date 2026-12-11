@@ -9,9 +9,11 @@ func bufferedInputStream() async throws {
     #expect(stream.buffered == 0)
 
     func read(count: Int) async throws -> [UInt8] {
-        var buffer = [UInt8](repeating: 0, count: count)
-        #expect(try await stream.read(to: &buffer, byteCount: count) == count)
-        return buffer
+        let buffer = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: count)
+        defer { buffer.deallocate() }
+        var span = MutableSpan(_unsafeElements: buffer)
+        #expect(try await stream.read(to: &span) == count)
+        return Array(buffer)
     }
 
     #expect(try await read(count: 5) == [0, 1, 2, 3, 4])
@@ -38,13 +40,13 @@ func bufferedInputStream() async throws {
     #expect(stream.buffered == 9)
     _ = try await read(count: 9)
     #expect(stream.buffered == 0)
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 }
 
 @Test("BufferedInputStream default capacity")
 func bufferedInputStreamDefaultCapacity() async throws {
-    let stream = BufferedInputStream(baseStream: MemoryStream([]))
+    let stream = BufferedInputStream(baseStream: MemoryStream(Span()))
     #expect(stream.allocated == 256)
     #expect(stream.buffered == 0)
 }
@@ -64,7 +66,7 @@ func consumeOvershoot() async throws {
     try await stream.consume(count: 5)
     #expect(stream.buffered == 1)
     let bytes = try await stream.read(count: 3)
-    #expect(bytes == [6, 7, 8])
+    #expect(bytes.array == [6, 7, 8])
 }
 
 @Test("cache(count:) with partial feed")
@@ -88,26 +90,22 @@ func seekWithBufferedData() async throws {
     let base = SeekableInputStream([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     let stream = BufferedInputStream(baseStream: base, capacity: 8)
     let bytes = try await stream.read(count: 5)
-    #expect(bytes == [1, 2, 3, 4, 5])
+    #expect(bytes.array == [1, 2, 3, 4, 5])
     try await stream.seek(to: 0, from: .begin)
     let bytes2 = try await stream.read(count: 5)
-    #expect(bytes2 == [1, 2, 3, 4, 5])
+    #expect(bytes2.array == [1, 2, 3, 4, 5])
 }
 
 // MARK: - helpers
 
 final class TestInputStreamSequence: InputStream {
     func read(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) throws -> Int {
-        let buffer = UnsafeMutableRawBufferPointer(
-            start: buffer,
-            count: byteCount)
-        for i in 0..<byteCount {
+        for i in 0..<buffer.count {
             buffer[i] = UInt8(truncatingIfNeeded: i)
         }
-        return byteCount
+        return buffer.count
     }
 }
 
@@ -116,11 +114,12 @@ final class OneByteInputStream: InputStream {
     init(_ bytes: [UInt8]) { self.bytes = bytes }
 
     func read(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) -> Int {
-        let n = min(1, bytes.count)
-        buffer.copyMemory(from: bytes, byteCount: n)
+        let n = min(1, bytes.count, buffer.count)
+        for i in 0..<n {
+            buffer[i] = bytes[i]
+        }
         bytes.removeFirst(n)
         return n
     }
@@ -132,11 +131,12 @@ final class BurstInputStream: InputStream {
     init(_ bytes: [UInt8], chunk: Int) { self.bytes = bytes; self.chunk = chunk }
 
     func read(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) -> Int {
-        let n = min(chunk, bytes.count, byteCount)
-        buffer.copyMemory(from: bytes, byteCount: n)
+        let n = min(chunk, bytes.count, buffer.count)
+        for i in 0..<n {
+            buffer[i] = bytes[i]
+        }
         bytes.removeFirst(n)
         return n
     }
@@ -150,12 +150,11 @@ final class SeekableInputStream: InputStream, Seekable {
     init(_ bytes: [UInt8]) { self.bytes = bytes }
 
     func read(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) -> Int {
-        let n = min(byteCount, bytes.count - position)
-        bytes.withUnsafeBufferPointer { ptr in
-            buffer.copyMemory(from: ptr.baseAddress! + position, byteCount: n)
+        let n = min(buffer.count, bytes.count - position)
+        for i in 0..<n {
+            buffer[i] = bytes[position + i]
         }
         position += n
         return n
@@ -183,7 +182,8 @@ func seekForwardPastBuffered() async throws {
     #expect(stream.buffered == 0)
     #expect(base.position == 10)
     #expect(try stream.position == 10)
-    #expect(try await stream.read(count: 1) == [10])
+    let byte10 = try await stream.read(count: 1)
+    #expect(byte10.array == [10])
 }
 
 @Test("seek inside the buffered window")
@@ -197,7 +197,8 @@ func seekInsideBuffered() async throws {
     try await stream.seek(to: 3, from: .current)
     #expect(stream.buffered == 3)
     #expect(try stream.position == 5)
-    #expect(try await stream.read(count: 1) == [5])
+    let byte5 = try await stream.read(count: 1)
+    #expect(byte5.array == [5])
 }
 
 @Test("position")

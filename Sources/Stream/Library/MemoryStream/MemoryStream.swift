@@ -1,5 +1,7 @@
 public final class MemoryStream {
-    var buffer: UnsafeMutableRawBufferPointer
+    /// Backing storage. `storage.count` is the capacity: the whole buffer is
+    /// initialized (with zeros), and `byteCount` tracks the written extent.
+    var storage: UniqueArray<UInt8>
 
     let expandable: Bool
 
@@ -10,12 +12,12 @@ public final class MemoryStream {
     public internal(set) var byteCount = 0
 
     public var capacity: Int {
-        buffer.count
+        storage.count
     }
 
     /// Number of bytes that can still be written at the current position.
     public var available: Int {
-        buffer.count - position
+        capacity - position
     }
 
     /// Number of bytes left to read at the current position.
@@ -28,84 +30,52 @@ public final class MemoryStream {
         position >= byteCount
     }
 
+    /// The written data.
+    public var span: Span<UInt8> {
+        @_lifetime(borrow self)
+        get {
+            _overrideLifetime(
+                storage.span.extracting(first: byteCount),
+                borrowing: self)
+        }
+    }
+
     /// Expandable stream with reserved capacity
     public init(reservingCapacity capacity: Int = 0) {
         self.expandable = true
-        self.buffer = UnsafeMutableRawBufferPointer
-            .allocate(
-                byteCount: capacity,
-                alignment: MemoryLayout<UInt>.alignment
-            )
+        self.storage = UniqueArray(repeating: 0, count: capacity)
     }
 
     /// Non-resizable stream
     public init(capacity: Int) {
         self.expandable = false
-        self.buffer = UnsafeMutableRawBufferPointer
-            .allocate(
-                byteCount: capacity,
-                alignment: MemoryLayout<UInt>.alignment
-            )
-    }
-
-    deinit {
-        buffer.deallocate()
-    }
-
-    public func withUnsafeBufferPointer<R>(
-        _ body: (UnsafeRawBufferPointer) throws -> R
-    ) rethrows -> R {
-        try body(.init(rebasing: buffer[..<byteCount]))
-    }
-
-    public func withUnsafeBufferPointer<R>(
-        _ body: (UnsafeRawBufferPointer) async throws -> R
-    ) async rethrows -> R {
-        try await body(.init(rebasing: buffer[..<byteCount]))
-    }
-
-    public func withUnsafeMutableBufferPointer<R>(
-        _ body: (UnsafeMutableRawBufferPointer) throws -> R
-    ) rethrows -> R {
-        try body(.init(rebasing: buffer[..<byteCount]))
-    }
-
-    public func withUnsafeMutableBufferPointer<R>(
-        _ body: (UnsafeMutableRawBufferPointer) async throws -> R
-    ) async rethrows -> R {
-        try await body(.init(rebasing: buffer[..<byteCount]))
+        self.storage = UniqueArray(repeating: 0, count: capacity)
     }
 
     /// Zeroes the gap between the end of the written data and the current
     /// position, so that writing past the written data leaves no garbage.
-    @inline(__always)
+    @inline(always)
     func zeroFillGap() {
         guard position > byteCount else {
             return
         }
-        _ = buffer.baseAddress!
-            .advanced(by: byteCount)
-            .initializeMemory(
-                as: UInt8.self,
-                repeating: 0,
-                count: position - byteCount)
+        for index in byteCount..<position {
+            storage[index] = 0
+        }
     }
 }
 
 extension MemoryStream: InputStream {
     public func read(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) throws -> Int {
-        precondition(byteCount >= 0)
-        let count = min(byteCount, remain)
+        let count = min(buffer.count, remain)
         guard count > 0 else {
             return 0
         }
-        buffer.copyMemory(
-            from: self.buffer.baseAddress!.advanced(by: position),
-            byteCount: count
-        )
+        buffer.updateSubrange(
+            0..<count,
+            copying: span.extracting(position..<(position + count)))
         position += count
         return count
     }
@@ -113,22 +83,19 @@ extension MemoryStream: InputStream {
 
 extension MemoryStream: OutputStream {
     public func write(
-        from buffer: UnsafeRawPointer,
-        byteCount requested: Int
+        from buffer: Span<UInt8>
     ) throws -> Int {
-        precondition(requested >= 0)
-        if _slowPath(requested > available && expandable) {
-            reallocate(reserving: requested)
+        if buffer.count > available && expandable {
+            reallocate(reserving: buffer.count)
         }
-        let written = min(requested, available)
+        let written = min(buffer.count, available)
         guard written > 0 else {
             return 0
         }
         zeroFillGap()
-        self.buffer.baseAddress!.advanced(by: position).copyMemory(
-            from: buffer,
-            byteCount: written
-        )
+        storage.replaceSubrange(
+            position..<(position + written),
+            copying: buffer.extracting(first: written))
         position += written
         byteCount = max(byteCount, position)
         return written
@@ -136,18 +103,12 @@ extension MemoryStream: OutputStream {
 
     func reallocate(reserving additionalByteCount: Int) {
         let capacity = nextSize(reserving: additionalByteCount)
-        let buffer = UnsafeMutableRawBufferPointer
-            .allocate(
-                byteCount: capacity,
-                alignment: MemoryLayout<UInt>.alignment
-            )
-        if byteCount > 0 {
-            buffer.baseAddress!.copyMemory(
-                from: self.buffer.baseAddress!,
-                byteCount: byteCount)
+        var storage = UniqueArray<UInt8>(minimumCapacity: capacity)
+        storage.append(copying: self.storage.span)
+        storage.edit { output in
+            output.append(repeating: 0, count: capacity - self.capacity)
         }
-        self.buffer.deallocate()
-        self.buffer = buffer
+        self.storage = storage
     }
 
     fileprivate func nextSize(reserving additionalByteCount: Int) -> Int {

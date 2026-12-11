@@ -10,18 +10,14 @@ private class TestStreamWithLimit: InputStream {
     }
 
     func read(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) throws -> Int {
-        var byteCount = byteCount
+        var byteCount = buffer.count
         if let limit = limit {
             byteCount = min(limit, byteCount)
             self.limit = limit - byteCount
         }
         counter = counter &+ 1
-        let buffer = UnsafeMutableRawBufferPointer(
-            start: buffer,
-            count: byteCount)
         for i in 0..<byteCount {
             buffer[i] = counter
         }
@@ -38,53 +34,53 @@ func bufferedInputStreamReaderRead() async throws {
     #expect(stream.allocated == 1)
 
     var buffer = try await stream.read(count: 10)
-    #expect([UInt8](buffer) == [UInt8](repeating: 1, count: 10))
-    #expect(stream.readPosition == stream.storage + 10)
+    #expect(buffer.array == [UInt8](repeating: 1, count: 10))
+    #expect(stream.readIndex == 10)
     // allocated(1) < requested,
     // so we reserve requested(10) * 2
-    #expect(stream.writePosition == stream.storage + 20)
+    #expect(stream.writeIndex == 20)
 
     // still have buffered data
     buffer = try await stream.read(count: 10)
-    #expect([UInt8](buffer) == [UInt8](repeating: 1, count: 10))
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(buffer.array == [UInt8](repeating: 1, count: 10))
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 
     // buffer is empty so another read
     // from the source stream initiated
     buffer = try await stream.read(count: 5)
-    #expect([UInt8](buffer) == [UInt8](repeating: 2, count: 5))
-    #expect(stream.readPosition == stream.storage + 5)
-    #expect(stream.writePosition == stream.storage + 20)
+    #expect(buffer.array == [UInt8](repeating: 2, count: 5))
+    #expect(stream.readIndex == 5)
+    #expect(stream.writeIndex == 20)
 
     // stil have 15 bytes
     // reallocate x2 because the content is > capacity / 2
     buffer = try await stream.read(count: 20)
     #expect(
-        [UInt8](buffer)
+        buffer.array
         ==
         [UInt8](repeating: 2, count: 15)
         +
         [UInt8](repeating: 3, count: 5))
-    #expect(stream.readPosition == stream.storage + 20)
-    #expect(stream.writePosition == stream.storage + 40)
+    #expect(stream.readIndex == 20)
+    #expect(stream.writeIndex == 40)
 
     buffer = try await stream.read(count: 10)
-    #expect([UInt8](buffer) == [UInt8](repeating: 3, count: 10))
-    #expect(stream.readPosition == stream.storage + 30)
-    #expect(stream.writePosition == stream.storage + 40)
+    #expect(buffer.array == [UInt8](repeating: 3, count: 10))
+    #expect(stream.readIndex == 30)
+    #expect(stream.writeIndex == 40)
     #expect(stream.allocated == 40)
 
     // shift << the content because it's < capacity / 2
     buffer = try await stream.read(count: 20)
     #expect(
-        [UInt8](buffer)
+        buffer.array
         ==
         [UInt8](repeating: 3, count: 10)
         +
         [UInt8](repeating: 4, count: 10))
-    #expect(stream.readPosition == stream.storage + 20)
-    #expect(stream.writePosition == stream.storage + 40)
+    #expect(stream.readIndex == 20)
+    #expect(stream.writeIndex == 40)
     #expect(stream.allocated == 40)
 }
 
@@ -97,14 +93,14 @@ func bufferedInputStreamReaderReadReservingCapacity() async throws {
     #expect(stream.allocated == 10)
 
     var buffer = try await stream.read(count: 10)
-    #expect([UInt8](buffer) == [UInt8](repeating: 1, count: 10))
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(buffer.array == [UInt8](repeating: 1, count: 10))
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 
     buffer = try await stream.read(count: 10)
-    #expect([UInt8](buffer) == [UInt8](repeating: 2, count: 10))
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(buffer.array == [UInt8](repeating: 2, count: 10))
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 }
 
 @Test("BufferedInputStream+StreamReader read fixed capacity")
@@ -117,27 +113,27 @@ func bufferedInputStreamReaderReadFixedCapacity() async throws {
     #expect(stream.allocated == 10)
 
     var buffer = try await stream.read(count: 10)
-    #expect([UInt8](buffer) == [UInt8](repeating: 1, count: 10))
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(buffer.array == [UInt8](repeating: 1, count: 10))
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 
     await #expect(throws: StreamError.notEnoughSpace) {
-        try await stream.read(count: 11)
+        _ = try await stream.read(count: 11)
     }
 
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 
     buffer = try await stream.read(count: 2)
-    #expect([UInt8](buffer) == [UInt8](repeating: 2, count: 2))
-    #expect(stream.readPosition == stream.storage + 2)
-    #expect(stream.writePosition == stream.storage + 10)
+    #expect(buffer.array == [UInt8](repeating: 2, count: 2))
+    #expect(stream.readIndex == 2)
+    #expect(stream.writeIndex == 10)
 
     // shift the rest and fill with another read
     buffer = try await stream.read(count: 9)
-    #expect([UInt8](buffer) == [UInt8](repeating: 2, count: 8) + [3])
-    #expect(stream.readPosition == stream.storage + 9)
-    #expect(stream.writePosition == stream.storage + 10)
+    #expect(buffer.array == [UInt8](repeating: 2, count: 8) + [3])
+    #expect(stream.readIndex == 9)
+    #expect(stream.writeIndex == 10)
 }
 
 @Test("BufferedInputStream+StreamReader read byte")
@@ -166,13 +162,13 @@ func bufferedInputStreamReaderReadWhile() async throws {
 
     let buffer = try await stream.read(while: { $0 != 3 })
     #expect(
-        [UInt8](buffer)
+        buffer.array
         ==
         [UInt8](repeating: 1, count: 5)
         +
         [UInt8](repeating: 2, count: 7))
-    #expect(stream.readPosition == stream.storage + 12)
-    #expect(stream.writePosition == stream.storage + 26)
+    #expect(stream.readIndex == 12)
+    #expect(stream.writeIndex == 26)
 }
 
 @Test("BufferedInputStream+StreamReader read until end")
@@ -182,7 +178,7 @@ func bufferedInputStreamReaderReadUntilEnd() async throws {
         capacity: 5)
 
     await #expect(throws: StreamError.insufficientData) {
-        try await stream.read(mode: .strict, while: { $0 == 1 })
+        _ = try await stream.read(mode: .strict, while: { $0 == 1 })
     }
     // NOTE: does not consume bytes on error
     #expect(stream.buffered == 5)
@@ -203,10 +199,10 @@ func bufferedInputStreamReaderReadUntil() async throws {
             [UInt8](repeating: 1, count: 5)
             +
             [UInt8](repeating: 2, count: 7)
-        #expect([UInt8](buffer) == expected)
+        #expect(buffer.copiedArray() == expected)
     }
-    #expect(stream.readPosition == stream.storage + 12)
-    #expect(stream.writePosition == stream.storage + 26)
+    #expect(stream.readIndex == 12)
+    #expect(stream.writeIndex == 26)
 }
 
 @Test("BufferedInputStream+StreamReader peek")
@@ -216,8 +212,8 @@ func bufferedInputStreamReaderPeek() async throws {
         capacity: 10,
         expandable: false)
     #expect(try await stream.feed() == true)
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage + 10)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 10)
 
     await #expect(throws: StreamError.notEnoughSpace) {
         try await stream.cache(count: 15)
@@ -225,8 +221,8 @@ func bufferedInputStreamReaderPeek() async throws {
 
     #expect(try await stream.cache(count: 5) == true)
     #expect(try await stream.next(is: [UInt8](repeating: 1, count: 5)))
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage + 10)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 10)
 
     #expect(try await stream.read(count: 10).count == 10)
     #expect(try await stream.cache(count: 5) == false)
@@ -237,23 +233,23 @@ func bufferedInputStreamReaderConsume() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(),
         capacity: 10)
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 
     try await stream.consume(count: 5)
 
-    #expect(stream.readPosition == stream.storage + 5)
-    #expect(stream.writePosition == stream.storage + 10)
+    #expect(stream.readIndex == 5)
+    #expect(stream.writeIndex == 10)
 
     try await stream.consume(count: 5)
 
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 
     let buffer = try await stream.read(count: 5)
-    #expect([UInt8](buffer) == [UInt8](repeating: 2, count: 5))
-    #expect(stream.readPosition == stream.storage + 5)
-    #expect(stream.writePosition == stream.storage + 10)
+    #expect(buffer.array == [UInt8](repeating: 2, count: 5))
+    #expect(stream.readIndex == 5)
+    #expect(stream.writeIndex == 10)
 }
 
 @Test("BufferedInputStream+StreamReader consume not expandable")
@@ -262,22 +258,22 @@ func bufferedInputStreamReaderConsumeNotExpandable() async throws {
         baseStream: TestStreamWithLimit(),
         capacity: 10,
         expandable: false)
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
     #expect(stream.expandable == false)
     #expect(stream.allocated == 10)
 
     try await stream.consume(count: 15)
 
-    #expect(stream.readPosition == stream.storage + 5)
-    #expect(stream.writePosition == stream.storage + 10)
+    #expect(stream.readIndex == 5)
+    #expect(stream.writeIndex == 10)
     #expect(stream.expandable == false)
     #expect(stream.allocated == 10)
 
     let buffer = try await stream.read(count: 5)
-    #expect([UInt8](buffer) == [UInt8](repeating: 2, count: 5))
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(buffer.array == [UInt8](repeating: 2, count: 5))
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 }
 
 @Test("BufferedInputStream+StreamReader consume byte")
@@ -312,7 +308,7 @@ func bufferedInputStreamReaderConsumeUntil() async throws {
 
 @Test("BufferedInputStream+StreamReader consume empty")
 func bufferedInputStreamReaderConsumeEmpty() async throws {
-    let stream = BufferedInputStream(baseStream: MemoryStream([]))
+    let stream = BufferedInputStream(baseStream: MemoryStream(Span()))
     await #expect(throws: StreamError.insufficientData) {
         try await stream.consume(count: 1)
     }
@@ -323,19 +319,19 @@ func bufferedInputStreamReaderFeedLessThanReadCount() async throws {
     let stream = BufferedInputStream(
         baseStream: TestStreamWithLimit(byteLimit: 20),
         capacity: 10)
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 0)
 
     let buffer = try await stream.read(count: 20)
-    #expect([UInt8](buffer) == [UInt8](repeating: 1, count: 20))
+    #expect(buffer.array == [UInt8](repeating: 1, count: 20))
 }
 
 @Test("BufferedInputStream+StreamReader advance position before callback")
 func bufferedInputStreamReaderAdvancePositionBeforeCallback() async throws {
     let stream = BufferedInputStream(
-        baseStream: MemoryStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]))
+        baseStream: MemoryStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].span))
     try await stream.readUntilEnd { _ in
-        #expect(stream.readPosition == stream.writePosition)
+        #expect(stream.readIndex == stream.writeIndex)
     }
 }
 
@@ -345,8 +341,17 @@ func bufferedInputStreamReaderReadLine() async throws {
         baseStream: MemoryStream("line1\r\nline2\n"))
     let line1 = try await stream.readLine()
     let line2 = try await stream.readLine()
-    #expect(line1 == "line1")
-    #expect(line2 == "line2")
+    expectLine(line1, "line1")
+    expectLine(line2, "line2")
+}
+
+@Test("BufferedInputStream+StreamReader readLine() without trailing newline")
+func bufferedInputStreamReaderReadLineNoTerminator() async throws {
+    let stream = BufferedInputStream(baseStream: MemoryStream("line"))
+    let line = try await stream.readLine()
+    let end = try await stream.readLine()
+    expectLine(line, "line")
+    expectLine(end, nil)
 }
 
 private func checkConsume(
@@ -358,19 +363,19 @@ private func checkConsume(
 
     try await consume(stream)
 
-    #expect(stream.readPosition == stream.storage)
-    #expect(stream.writePosition == stream.storage + 2)
+    #expect(stream.readIndex == 0)
+    #expect(stream.writeIndex == 2)
     #expect(stream.buffered == 2)
 
     let buffer = try await stream.read(count: 10)
     #expect(stream.allocated == 24)
     #expect(stream.buffered == 14)
     #expect(
-        [UInt8](buffer)
+        buffer.array
         ==
         [UInt8](repeating: 3, count: 2)
         +
         [UInt8](repeating: 4, count: 8))
-    #expect(stream.readPosition == stream.storage + 10)
-    #expect(stream.writePosition == stream.storage + 24)
+    #expect(stream.readIndex == 10)
+    #expect(stream.writeIndex == 24)
 }

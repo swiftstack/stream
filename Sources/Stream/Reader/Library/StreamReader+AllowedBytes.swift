@@ -1,37 +1,25 @@
-public final class AllowedBytes: @unchecked Sendable {
+public final class AllowedBytes: Sendable {
     @usableFromInline
-    let buffer: UnsafeBufferPointer<Bool>
+    let buffer: AllowedASCII
 
     public init(byteSet set: Set<UInt8>) {
-        let buffer = UnsafeMutableBufferPointer<Bool>.allocate(capacity: 256)
-        buffer.initialize(repeating: false)
+        var buffer = AllowedASCII(repeating: false)
         for byte in set {
             buffer[Int(byte)] = true
         }
-        self.buffer = UnsafeBufferPointer(buffer)
+        self.buffer = buffer
     }
 
     public init(asciiTable table: AllowedASCII) {
-        let buffer = UnsafeMutableBufferPointer<Bool>.allocate(capacity: 256)
-        buffer.initialize(repeating: false)
-
-        _ = withUnsafeBytes(of: table) { source in
-            buffer.initialize(from: source.bindMemory(to: Bool.self))
-        }
-
-        self.buffer = UnsafeBufferPointer(buffer)
-    }
-
-    deinit {
-        buffer.deallocate()
+        self.buffer = table
     }
 }
 
 extension StreamReader {
-    @inline(__always)
-    public func read<T>(
+    @inline(always)
+    public func read<T: ~Copyable>(
         allowedBytes: AllowedBytes,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) async throws -> T {
         let buffer = allowedBytes.buffer
         return try await read(
@@ -40,27 +28,12 @@ extension StreamReader {
             body: body)
     }
 
-    @inline(__always)
-    public func read(allowedBytes: AllowedBytes) async throws -> [UInt8] {
+    @inline(always)
+    public func read(allowedBytes: AllowedBytes) async throws -> UniqueArray<UInt8> {
         let buffer = allowedBytes.buffer
         return try await read(while: { buffer[Int($0)] })
     }
 }
 
-public typealias AllowedASCII = (
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,
-    Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool)
+/// A 256-entry ASCII lookup table.
+public typealias AllowedASCII = InlineArray<256, Bool>

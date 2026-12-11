@@ -11,12 +11,12 @@ extension BufferedInputStream: StreamReader {
         guard try await cache(count: 1) else {
             throw StreamError.insufficientData
         }
-        return readPosition.assumingMemoryBound(to: UInt8.self).pointee
+        return storage[readIndex]
     }
 
-    public func peek<T>(
+    public func peek<T: ~Copyable>(
         count: Int,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) async throws -> T {
         if count > buffered {
             try ensure(count: count)
@@ -25,8 +25,7 @@ extension BufferedInputStream: StreamReader {
                 throw StreamError.insufficientData
             }
         }
-        let bytes = UnsafeRawBufferPointer(start: readPosition, count: count)
-        return try body(bytes)
+        return try body(storage.span.extracting(readIndex..<(readIndex + count)))
     }
 }
 
@@ -39,7 +38,7 @@ extension BufferedInputStream {
                 throw StreamError.insufficientData
             }
         }
-        let byte = readPosition.assumingMemoryBound(to: UInt8.self).pointee
+        let byte = storage[readIndex]
         advanceReadPosition(by: 1)
         return byte
     }
@@ -48,17 +47,17 @@ extension BufferedInputStream {
     public func read<T: FixedWidthInteger>(_ type: T.Type) async throws -> T {
         return try await read(count: MemoryLayout<T>.size) { bytes in
             var result: T = 0
-            withUnsafeMutableBytes(of: &result) { pointer in
-                pointer.copyMemory(from: bytes)
+            for index in 0..<bytes.count {
+                result = result &<< 8 | T(bytes[index])
             }
-            return result.bigEndian
+            return result
         }
     }
 
     @inlinable
-    public func read<T>(
+    public func read<T: ~Copyable>(
         count: Int,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) async throws -> T {
         if count > buffered {
             if count > allocated {
@@ -73,16 +72,16 @@ extension BufferedInputStream {
                 throw StreamError.insufficientData
             }
         }
-        let buffer = UnsafeRawBufferPointer(start: readPosition, count: count)
+        let start = readIndex
         advanceReadPosition(by: count)
-        return try body(buffer)
+        return try body(storage.span.extracting(start..<(start + count)))
     }
 
     @inlinable
-    public func read<T>(
+    public func read<T: ~Copyable>(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) async throws -> T {
         var read = 0
         while true {
@@ -93,19 +92,15 @@ extension BufferedInputStream {
                     throw StreamError.insufficientData
                 }
             }
-            let byte = readPosition
-                .advanced(by: read)
-                .assumingMemoryBound(to: UInt8.self)
-                .pointee
-            if !predicate(byte) {
+            if !predicate(storage[readIndex + read]) {
                 break
             }
             read += 1
         }
 
-        let buffer = UnsafeRawBufferPointer(start: readPosition, count: read)
+        let start = readIndex
         advanceReadPosition(by: read)
-        return try body(buffer)
+        return try body(storage.span.extracting(start..<(start + read)))
     }
 }
 
@@ -125,13 +120,14 @@ extension BufferedInputStream {
 
         var read = 0
         while rest > 0 {
-            read = try await baseStream.read(to: storage, byteCount: allocated)
+            var span = storage.mutableSpan
+            read = try await baseStream.read(to: &span)
             guard read > 0 else {
                 throw StreamError.insufficientData
             }
             rest -= read
         }
-        advanceWritePosition(by: read)
+        writeIndex = read
         advanceReadPosition(by: read + rest)
     }
 
@@ -142,11 +138,7 @@ extension BufferedInputStream {
             }
         }
 
-        let next = readPosition
-            .assumingMemoryBound(to: UInt8.self)
-            .pointee
-
-        guard next == byte else {
+        guard storage[readIndex] == byte else {
             return false
         }
         advanceReadPosition(by: 1)
@@ -165,8 +157,7 @@ extension BufferedInputStream {
                     throw StreamError.insufficientData
                 }
             }
-            let byte = readPosition.assumingMemoryBound(to: UInt8.self)
-            if !predicate(byte.pointee) {
+            if !predicate(storage[readIndex]) {
                 return
             }
             advanceReadPosition(by: 1)
@@ -180,9 +171,9 @@ extension BufferedInputStream {
         guard used < allocated else {
             throw StreamError.notEnoughSpace
         }
-        let count = try await baseStream.read(
-            to: writePosition,
-            byteCount: allocated - used)
+        var full = storage.mutableSpan
+        var tail = full._mutatingExtracting(droppingFirst: writeIndex)
+        let count = try await baseStream.read(to: &tail)
         guard count > 0 else {
             return false
         }

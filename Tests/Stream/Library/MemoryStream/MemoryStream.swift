@@ -7,16 +7,18 @@ func memoryStreamType() async throws {
     #expect((stream as Any) is MemoryStream)
 }
 
-@Test("MemoryStream InputStream downcast")
-func memoryStreamInputStreamDowncast() async throws {
+@Test("MemoryStream InputStream conformance")
+func memoryStreamInputStreamConformance() async throws {
     let stream = MemoryStream()
-    #expect((stream as Any) is any InputStream)
+    let input: any InputStream = stream
+    _ = input
 }
 
-@Test("MemoryStream OutputStream downcast")
-func memoryStreamOutputStreamDowncast() async throws {
+@Test("MemoryStream OutputStream conformance")
+func memoryStreamOutputStreamConformance() async throws {
     let stream = MemoryStream()
-    #expect((stream as Any) is any OutputStream)
+    let output: any OutputStream = stream
+    _ = output
 }
 
 @Test("MemoryStream initial size")
@@ -30,7 +32,7 @@ func memoryStreamInitialSize() async throws {
 @Test("MemoryStream write empty array")
 func memoryStreamWriteEmptyArray() async throws {
     let stream = MemoryStream()
-    let written = try stream.write(from: [UInt8](), byteCount: 0)
+    let written = try stream.write(from: [Int](), byteCount: 0)
     #expect(written == 0)
 }
 
@@ -39,14 +41,17 @@ func memoryStreamReadFromEmptyStream() async throws {
     let stream = MemoryStream()
     var buffer: [UInt8] = [0]
 
-    let read = try stream.read(to: &buffer, byteCount: 1)
+    let read = try buffer.withMutableSpan(1) { span in
+        try stream.read(to: &span)
+    }
     #expect(read == 0)
 }
 
 @Test("MemoryStream seek")
 func memoryStreamSeek() async throws {
     let stream = MemoryStream(capacity: 4)
-    #expect((stream as Any) is any Seekable)
+    let seekable: any Seekable = stream
+    _ = seekable
     #expect(stream.position == 0)
     #expect(stream.available == 4)
 
@@ -96,28 +101,36 @@ func memoryStreamWrite() async throws {
     let stream = MemoryStream(capacity: 4)
     let data: [UInt8] = [1, 2, 3, 4]
 
-    let written = try stream.write(from: data, byteCount: 4)
+    let written = try stream.write(from: data.span.extracting(first: 4))
     #expect(written == 4)
 
     var buffer = [UInt8](repeating: 0, count: 4)
     try stream.seek(to: 0, from: .begin)
-    _ = try stream.read(to: &buffer, byteCount: 4)
+    _ = try buffer.withMutableSpan(4) { span in
+        try stream.read(to: &span)
+    }
     #expect(buffer == [1, 2, 3, 4])
 
     buffer = [UInt8](repeating: 0, count: 4)
     try stream.seek(to: 0, from: .begin)
 
-    let writtenFirst = try stream.write(from: data, byteCount: 2)
+    let writtenFirst = try stream.write(from: data.span.extracting(first: 2))
     #expect(writtenFirst == 2)
     try stream.seek(to: 0, from: .begin)
-    _ = try stream.read(to: &buffer, byteCount: 2)
+    _ = try buffer.withMutableSpan(2) { span in
+        try stream.read(to: &span)
+    }
     #expect(buffer == [1, 2, 0, 0])
 
     try stream.seek(to: -2, from: .end)
-    let writtenLast = try stream.write(from: [UInt8](data[2...]), byteCount: 2)
+    let rest = data[2...]
+    let writtenLast = try stream.write(from: rest.span.extracting(first: 2))
     #expect(writtenLast == 2)
     try stream.seek(to: -2, from: .end)
-    _ = try stream.read(to: &buffer[2], byteCount: 2)
+    _ = try buffer.withMutableSpan { span in
+        var tail = span._mutatingExtracting(droppingFirst: 2)
+        return try stream.read(to: &tail)
+    }
     #expect(buffer == data)
 }
 
@@ -125,12 +138,15 @@ func memoryStreamWrite() async throws {
 func memoryStreamRead() async throws {
     let stream = MemoryStream(capacity: 4)
     let data: [UInt8] = [1, 2, 3, 4]
-    _ = try stream.write(from: data, byteCount: 4)
+    _ = try stream.write(from: data.span.extracting(first: 4))
 
     var buffer = [UInt8](repeating: 0, count: 4)
     try stream.seek(to: 0, from: .begin)
 
-    #expect(try stream.read(to: &buffer, byteCount: 4) == 4)
+    let readAll = try buffer.withMutableSpan(4) { span in
+        try stream.read(to: &span)
+    }
+    #expect(readAll == 4)
     #expect(buffer == data)
     #expect(stream.position == 4)
     #expect(stream.available == 0)
@@ -138,12 +154,19 @@ func memoryStreamRead() async throws {
     buffer = [UInt8](repeating: 0, count: 4)
     try stream.seek(to: 0, from: .begin)
 
-    #expect(try stream.read(to: &buffer, byteCount: 2) == 2)
+    let readPart = try buffer.withMutableSpan(2) { span in
+        try stream.read(to: &span)
+    }
+    #expect(readPart == 2)
     #expect(buffer == [1, 2, 0, 0])
     #expect(stream.position == 2)
     #expect(stream.available == 2)
 
-    #expect(try stream.read(to: &buffer[2], byteCount: 2) == 2)
+    let readTail = try buffer.withMutableSpan { span in
+        var tail = span._mutatingExtracting(droppingFirst: 2)
+        return try stream.read(to: &tail)
+    }
+    #expect(readTail == 2)
     #expect(buffer == data)
     #expect(stream.position == 4)
     #expect(stream.available == 0)
@@ -157,21 +180,23 @@ func memoryStreamReallocate() async throws {
     #expect(stream.capacity == 0)
     #expect(stream.position == 0)
 
-    _ = try stream.write(from: data, byteCount: data.count)
+    _ = try stream.write(from: data.span)
     #expect(stream.capacity == 256)
     #expect(stream.position == 8)
     #expect(stream.available == 248)
 
     let data300 = [UInt8](repeating: 111, count: 300)
 
-    _ = try stream.write(from: data300, byteCount: data300.count)
+    _ = try stream.write(from: data300.span)
     #expect(stream.capacity == 1024)
     #expect(stream.position == 308)
     #expect(stream.available == 716)
 
     var buffer = [UInt8](repeating: 0, count: 308)
     try stream.seek(to: 0, from: .begin)
-    _ = try stream.read(to: &buffer, byteCount: buffer.count)
+    _ = try buffer.withMutableSpan { span in
+        try stream.read(to: &span)
+    }
     #expect(buffer == [1, 2, 3, 4, 5, 6, 7, 8] + data300)
     #expect(stream.capacity == 1024)
     #expect(stream.position == 308)
@@ -182,10 +207,10 @@ func memoryStreamReallocate() async throws {
 func memoryStreamCapacity() async throws {
     let stream = MemoryStream(capacity: 4)
     let data: [UInt8] = [1, 2, 3, 4]
-    _ = try stream.write(from: data, byteCount: 2)
+    _ = try stream.write(from: data.span.extracting(first: 2))
 
     #expect(throws: StreamError.notEnoughSpace) {
-        try stream.write(data)
+        try stream.write(data.span)
     }
 }
 
@@ -196,7 +221,10 @@ func memoryStreamTrivial() async throws {
 
     _ = try stream.write(0x0102030405060708)
     try stream.seek(to: 0, from: .begin)
-    #expect(try stream.read(to: &buffer, byteCount: 8) == 8)
+    let readEight = try buffer.withMutableSpan(8) { span in
+        try stream.read(to: &span)
+    }
+    #expect(readEight == 8)
     #expect(buffer == [1, 2, 3, 4, 5, 6, 7, 8])
 
     try stream.seek(to: 0, from: .begin)
@@ -229,12 +257,14 @@ func memoryStreamBuffer() async throws {
     let stream = MemoryStream(capacity: 4)
     let data: [UInt8] = [1, 2, 3, 4]
 
-    _ = try stream.write(from: data, byteCount: 4)
-    #expect([1, 2, 3, 4] == [UInt8](stream.buffer))
+    _ = try stream.write(from: data.span.extracting(first: 4))
+    #expect([1, 2, 3, 4] == stream.bytes)
 
-    var buffer = [UInt8](repeating: 0, count: 1)
-    _ = try stream.read(to: &buffer, byteCount: 4)
-    #expect([1, 2, 3, 4] == [UInt8](stream.buffer))
+    var buffer = [UInt8](repeating: 0, count: 4)
+    _ = try buffer.withMutableSpan(4) { span in
+        try stream.read(to: &span)
+    }
+    #expect([1, 2, 3, 4] == stream.bytes)
 }
 
 @Test("MemoryStream byte")
@@ -246,10 +276,25 @@ func memoryStreamByte() async throws {
     }
 }
 
+@Test("MemoryStream empty writes")
+func memoryStreamEmptyWrites() throws {
+    let stream = MemoryStream()
+    try stream.write([UInt8]().span)
+    try stream.write("")
+    #expect(stream.position == 0)
+}
+
+@Test("MemoryStream from empty string")
+func memoryStreamEmptyString() throws {
+    let stream = MemoryStream("")
+    #expect(stream.position == 0)
+    #expect(stream.capacity == 0)
+}
+
 @Test("MemoryStream non-expandable write byte")
 func memoryStreamNonExpandable() throws {
     let stream = MemoryStream(capacity: 2)
-    try stream.write([UInt8](repeating: 1, count: 2))
+    try stream.write([UInt8](repeating: 1, count: 2).span)
     #expect(throws: (any Error).self) {
         try stream.write(UInt8(1))
     }
@@ -257,11 +302,11 @@ func memoryStreamNonExpandable() throws {
 
 @Test("MemoryStream init from bytes")
 func memoryStreamInitFromBytes() throws {
-    let stream = MemoryStream([1, 2, 3, 4, 5])
+    let stream = MemoryStream([1, 2, 3, 4, 5].span)
     #expect(stream.position == 0)
     #expect(stream.capacity == 5)
     let bytes = try stream.read(count: 5)
-    #expect(bytes == [1, 2, 3, 4, 5])
+    #expect(bytes.array == [1, 2, 3, 4, 5])
 }
 
 // MARK: - written extent
@@ -278,7 +323,7 @@ func memoryStreamReadStopsAtWrittenData() throws {
     #expect(stream.remain == 5)
 
     let bytes = try stream.read(count: 5)
-    #expect(bytes == Array("hello".utf8))
+    #expect(bytes.array == Array("hello".utf8))
     #expect(stream.remain == 0)
 }
 
@@ -314,7 +359,7 @@ func memoryStreamReadUntilEndStopsAtWrittenData() throws {
     try stream.write("hello")
     try stream.seek(to: 0, from: .begin)
 
-    let bytes = try stream.readUntilEnd(body: [UInt8].init)
+    let bytes = try stream.readUntilEnd(body: { $0.copiedArray() })
     #expect(bytes == Array("hello".utf8))
 }
 
@@ -345,7 +390,7 @@ func memoryStreamSnapshotKeepsWrittenData() throws {
     try stream.seek(to: 2, from: .begin)
     _ = try stream.read(count: 2)
 
-    let snapshot = stream.withUnsafeBufferPointer { Array($0) }
+    let snapshot = stream.writtenBytes
     #expect(snapshot == Array("abcdef".utf8))
 }
 
@@ -387,16 +432,17 @@ func memoryStreamWriteAfterSeekZeroFillsGap() throws {
 
     // Poison the not-yet-written area so the test does not depend on what the
     // allocator happens to return.
-    stream.buffer[3] = 0xAA
-    stream.buffer[4] = 0xAA
-    stream.buffer[5] = 0xAA
+    stream.storage[3] = 0xAA
+    stream.storage[4] = 0xAA
+    stream.storage[5] = 0xAA
 
     try stream.seek(to: 6, from: .begin)
     try stream.write("x")
     try stream.seek(to: 0, from: .begin)
 
     let bytes = try stream.read(count: 7)
-    #expect(bytes == Array("abc".utf8) + [0, 0, 0] + Array("x".utf8))
+    let expected = Array("abc".utf8) + [0, 0, 0] + Array("x".utf8)
+    #expect(bytes.array == expected)
 }
 
 @Test("MemoryStream overwriting data keeps the written extent")
@@ -411,7 +457,7 @@ func memoryStreamOverwriteKeepsWrittenExtent() throws {
 
     try stream.seek(to: 0, from: .begin)
     let bytes = try stream.read(count: 3)
-    #expect(bytes == Array("Zbc".utf8))
+    #expect(bytes.array == Array("Zbc".utf8))
 }
 
 @Test("MemoryStream read(to:byteCount:) stops at the written data")
@@ -421,7 +467,9 @@ func memoryStreamReadToStopsAtWrittenData() throws {
     try stream.seek(to: 0, from: .begin)
 
     var buffer = [UInt8](repeating: 0, count: 8)
-    let read = try stream.read(to: &buffer, byteCount: 8)
+    let read = try buffer.withMutableSpan(8) { span in
+        try stream.read(to: &span)
+    }
 
     #expect(read == 3)
     #expect(Array(buffer[..<read]) == Array("abc".utf8))

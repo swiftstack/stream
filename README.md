@@ -1,34 +1,43 @@
 # Stream
 
-The package does a few things:
-1. Abstracts reading&writing from&to file|socket|anything (`buffer` + `size`)
-2. Implements [BufferedStream](https://github.com/swiftstack/stream/blob/master/Sources/Stream/Library/BufferedInputStream.swift)
-with various `reallocate` options
-3. Implements a lot of sugar like
-[StreamReader](https://github.com/swiftstack/stream/blob/master/Sources/Stream/StreamReader.swift),
-[StreamWriter](https://github.com/swiftstack/stream/blob/master/Sources/Stream/StreamWriter.swift)
+Byte streams over files, sockets and anything else that can read and write
+contiguous memory, with buffering and a lot of reader/writer sugar.
+
+- `InputStream` / `OutputStream` operate on `Span<UInt8>` and
+  `MutableSpan<UInt8>` — no `Unsafe*` pointers in the public API.
+- `StreamReader` / `StreamWriter` add typed reads and writes. Owned buffers
+  are `UniqueArray<UInt8>`, text is `UniqueString`.
+- `MemoryStream` is an in-memory stream over `UniqueArray<UInt8>`.
+- `BufferedStream` wraps any stream with buffered input and output.
 
 ## Package.swift
 
 ```swift
-.package(url: "https://github.com/swiftstack/stream.git", .branch("dev"))
+.package(url: "https://github.com/swiftstack/stream.git", branch: "dev")
 ```
 
 ## Usage
 
 ```swift
-let socket = client.accept()
+import Stream
+
 let network = NetworkStream(socket: socket)
 let stream = BufferedStream(baseStream: network)
 
-let bytes = try stream.read(count: 10)
+// Read into a UniqueArray<UInt8>
+let bytes = try await stream.read(count: 10)
 
-let result = try stream.read(count: 10) { rawBufferPointer in
-    return rawBufferPointer.count
-}
+// Read into caller-provided storage
+var buffer = [UInt8](repeating: 0, count: 10)
+var span = buffer.mutableSpan
+let count = try await stream.read(to: &span)
+
+// Write and flush
+try await stream.write(from: bytes.span)
+try await stream.flush()
 ```
 
 ## See also
 
-[NetworkStream](https://github.com/swiftstack/aio/blob/master/Sources/Network/NetworkStream/NetworkStream.swift)<br>
-[File+Stream](https://github.com/swiftstack/aio/blob/master/Sources/File/File%2BStream.swift)<br>
+[NetworkStream](https://github.com/swiftstack/network)
+[File+Stream](https://github.com/swiftstack/filesystem)

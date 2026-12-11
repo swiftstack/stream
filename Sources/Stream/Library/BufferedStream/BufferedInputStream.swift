@@ -1,38 +1,49 @@
-public class BufferedInputStream<BaseStream: InputStream> {
+public final class BufferedInputStream<BaseStream: InputStream> {
     public let baseStream: BaseStream
 
+    /// Backing storage: `storage.count` is the allocated capacity.
     @usableFromInline
-    var storage: UnsafeMutableRawPointer
-    public internal(set) var allocated: Int
+    var storage: UniqueArray<UInt8>
+
+    /// Index of the first buffered byte.
+    @usableFromInline
+    var readIndex: Int
+
+    /// Index one past the last buffered byte.
+    @usableFromInline
+    var writeIndex: Int
 
     var expandable: Bool
 
-    public private(set) var writePosition: UnsafeMutableRawPointer
-    public private(set) var readPosition: UnsafeMutableRawPointer
+    public var allocated: Int {
+        storage.count
+    }
 
     @usableFromInline
     func advanceReadPosition(by count: Int) {
-        guard readPosition + count < writePosition else {
+        precondition(count >= 0)
+        precondition(count <= buffered)
+        guard readIndex + count < writeIndex else {
             clear()
             return
         }
-        readPosition += count
+        readIndex += count
     }
 
     @usableFromInline
     func advanceWritePosition(by count: Int) {
-        writePosition += count
+        writeIndex += count
     }
 
     public var buffered: Int {
-        @inline(__always) get {
-            readPosition.distance(to: writePosition)
+        @inline(always) get {
+            writeIndex - readIndex
         }
     }
 
     public var used: Int {
-        @inline(__always) get {
-            storage.distance(to: writePosition)
+        @inline(always) get {
+            writeIndex
         }
     }
 
@@ -44,102 +55,104 @@ public class BufferedInputStream<BaseStream: InputStream> {
         precondition(capacity > 0, "capacity must be > 0")
 
         self.baseStream = baseStream
-        self.storage = UnsafeMutableRawPointer.allocate(
-            byteCount: capacity,
-            alignment: MemoryLayout<UInt>.alignment)
-        self.allocated = capacity
+        self.storage = UniqueArray(repeating: 0, count: capacity)
+        self.readIndex = 0
+        self.writeIndex = 0
         self.expandable = expandable
-
-        self.readPosition = storage
-        self.writePosition = storage
-    }
-
-    deinit {
-        self.storage.deallocate()
     }
 
     public func clear() {
-        self.readPosition = storage
-        self.writePosition = storage
+        readIndex = 0
+        writeIndex = 0
     }
 
     func shift() {
         let count = buffered
-        self.storage.copyMemory(from: readPosition, byteCount: count)
-        self.readPosition = storage
-        self.writePosition = storage + count
+        var span = storage.mutableSpan
+        span.withUnsafeMutableBytes { bytes in
+            bytes.baseAddress!.copyMemory(
+                from: bytes.baseAddress!.advanced(by: readIndex),
+                byteCount: count)
+        }
+        readIndex = 0
+        writeIndex = count
     }
 
     func reallocate(byteCount: Int) {
         let count = buffered
-        let storage = UnsafeMutableRawPointer.allocate(
-            byteCount: byteCount,
-            alignment: MemoryLayout<UInt>.alignment)
-        storage.copyMemory(from: self.readPosition, byteCount: count)
-        self.storage.deallocate()
+        var storage = UniqueArray<UInt8>(minimumCapacity: byteCount)
+        storage.append(copying: self.storage.span.extracting(readIndex..<writeIndex))
+        storage.edit { output in
+            output.append(repeating: 0, count: byteCount - count)
+        }
         self.storage = storage
-        self.allocated = byteCount
-        self.readPosition = storage
-        self.writePosition = storage + count
+        readIndex = 0
+        writeIndex = count
     }
 }
 
 extension BufferedInputStream: InputStream {
     public func read(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) async throws -> Int {
+        let byteCount = buffer.count
+        guard byteCount > 0 else { return 0 }
+
         switch buffered - byteCount {
 
         // we have buffered more than requested
         case 0...:
-            buffer.copyMemory(from: read(byteCount), byteCount: byteCount)
+            let source = storage.span
+            buffer.updateAll(
+                copying: source.extracting(readIndex..<(readIndex + byteCount)))
+            advanceReadPosition(by: byteCount)
             return byteCount
 
         // we don't have enough data and can buffer the rest after read
         case -(allocated-1)..<0:
-            let flushed = flush(to: buffer, byteCount: byteCount)
-            let read = try await baseStream.read(
-                to: storage,
-                byteCount: allocated)
-            writePosition = self.storage + read
+            let flushed = buffered
+            _flush(to: &buffer)
+            var storageSpan = storage.mutableSpan
+            let read = try await baseStream.read(to: &storageSpan)
+            writeIndex = read
             let remain = min(buffered, byteCount - flushed)
-            buffer.advanced(by: flushed)
-                .copyMemory(from: self.read(remain), byteCount: remain)
+            _copyBuffered(to: &buffer, at: flushed, count: remain)
+            advanceReadPosition(by: remain)
             return flushed + remain
 
         // requested more than we can buffer, read directly into the buffer
         default:
             guard buffered > 0 else {
-                return try await baseStream.read(
-                    to: buffer,
-                    byteCount: byteCount)
+                return try await baseStream.read(to: &buffer)
             }
-            let flushed = flush(to: buffer, byteCount: byteCount)
-            let read = try await baseStream.read(
-                to: buffer.advanced(by: flushed),
-                byteCount: byteCount - flushed)
+            let flushed = buffered
+            _flush(to: &buffer)
+            var rest = buffer._mutatingExtracting(droppingFirst: flushed)
+            let read = try await baseStream.read(to: &rest)
             return flushed + read
         }
     }
 
-    @inline(__always)
-    private func read(_ count: Int) -> UnsafeMutableRawPointer {
-        let pointer = readPosition
-        advanceReadPosition(by: count)
-        return pointer
+    @inline(always)
+    private func _flush(to buffer: inout MutableSpan<UInt8>) {
+        let source = storage.span
+        buffer.updateSubrange(
+            0..<buffered,
+            copying: source.extracting(readIndex..<writeIndex))
+        clear()
     }
 
-    @inline(__always)
-    private func flush(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
-    ) -> Int {
-        assert(byteCount > buffered)
-        buffer.copyMemory(from: readPosition, byteCount: buffered)
-        let flushed = buffered
-        clear()
-        return flushed
+    @inline(always)
+    private func _copyBuffered(
+        to buffer: inout MutableSpan<UInt8>,
+        at offset: Int,
+        count: Int
+    ) {
+        guard count > 0 else { return }
+        let source = storage.span
+        buffer.updateSubrange(
+            offset..<(offset + count),
+            copying: source.extracting(0..<count))
     }
 }
 
@@ -194,8 +207,8 @@ extension BufferedStream: Seekable where BaseStream: Seekable {
             guard outputStream.buffered == 0 || inputStream.buffered == 0 else {
                 throw StreamError.ambiguousPosition
             }
-            return outputStream.buffered > 0 
-                ? try outputStream.position 
+            return outputStream.buffered > 0
+                ? try outputStream.position
                 : try inputStream.position
         }
     }

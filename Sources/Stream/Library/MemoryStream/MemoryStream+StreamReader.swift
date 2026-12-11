@@ -1,66 +1,62 @@
+import UniqueString
+
 import ASCII
 
 extension MemoryStream: StreamReader {
-    @usableFromInline
     func ensure(count: Int) throws {
         guard remain >= count else {
             throw StreamError.insufficientData
         }
     }
 
-    @usableFromInline
     func advance(by count: Int) {
         position += count
     }
 
     public func peek() throws -> UInt8 {
         try ensure(count: 1)
-        return buffer[position]
+        return storage[position]
     }
 
-    public func peek<T>(
+    public func peek<T: ~Copyable>(
         count: Int,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) throws -> T {
         try ensure(count: count)
-        return try body(.init(rebasing: buffer[position..<position+count]))
+        return try body(span.extracting(position..<(position + count)))
     }
 
     public func read(_ type: UInt8.Type) throws -> UInt8 {
         try ensure(count: 1)
-        advance(by: 1)
-        return buffer[position-1]
+        defer { advance(by: 1) }
+        return storage[position]
     }
 
     public func read<T: FixedWidthInteger>(_ type: T.Type) throws -> T {
         let count = MemoryLayout<T>.size
         try ensure(count: count)
         var result: T = 0
-        withUnsafeMutableBytes(of: &result) { bytes in
-            bytes.copyMemory(
-                from: .init(
-                    rebasing: self.buffer[position..<position+count]
-                )
-            )
+        for offset in 0..<count {
+            result = result &<< 8 | T(storage[position + offset])
         }
         advance(by: count)
-        return result.bigEndian
+        return result
     }
 
-    public func read<T>(
+    public func read<T: ~Copyable>(
         count: Int,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) throws -> T {
         try ensure(count: count)
-        let slice = buffer[position..<position+count]
+        let result = try body(span.extracting(position..<(position + count)))
         advance(by: count)
-        return try body(.init(rebasing: slice))
+        return result
     }
 
-    public func read<T>(
+    public func read<T: ~Copyable>(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) throws -> T {
         let end = remain
         var read = 0
@@ -69,17 +65,16 @@ extension MemoryStream: StreamReader {
                 if mode == .untilEnd { break }
                 throw StreamError.insufficientData
             }
-            if !predicate(buffer[position+read]) {
+            if !predicate(storage[position + read]) {
                 break
             }
             read += 1
         }
-        let slice = buffer[position..<(position+read)]
+        let result = try body(span.extracting(position..<(position + read)))
         advance(by: read)
-        return try body(.init(rebasing: slice))
+        return result
     }
 
-    @inline(always)
     public func consume(count: Int) throws {
         try ensure(count: count)
         advance(by: count)
@@ -87,7 +82,7 @@ extension MemoryStream: StreamReader {
 
     public func consume(_ byte: UInt8) throws -> Bool {
         try ensure(count: 1)
-        guard buffer[position] == byte else {
+        guard storage[position] == byte else {
             return false
         }
         advance(by: 1)
@@ -103,7 +98,7 @@ extension MemoryStream: StreamReader {
                 if mode == .untilEnd { break }
                 throw StreamError.insufficientData
             }
-            if !predicate(buffer[position]) {
+            if !predicate(storage[position]) {
                 break
             }
             advance(by: 1)
@@ -123,10 +118,10 @@ extension MemoryStream: StreamReader {
 // Sync StreamReader extension overrides
 
 extension MemoryStream {
-    @inline(__always)
-    public func read<T>(
+    @inline(always)
+    public func read<T: ~Copyable>(
         until byte: UInt8,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) throws -> T {
         return try read(
             mode: .strict,
@@ -134,9 +129,9 @@ extension MemoryStream {
             body: body)
     }
 
-    @inline(__always)
-    public func readUntilEnd<T>(
-        body: (UnsafeRawBufferPointer) throws -> T
+    @inline(always)
+    public func readUntilEnd<T: ~Copyable>(
+        body: (Span<UInt8>) throws -> T
     ) throws -> T {
         return try read(
             mode: .untilEnd,
@@ -172,7 +167,13 @@ extension MemoryStream {
     where T.Element == UInt8
     {
         return try peek(count: elements.count) { bytes in
-            return bytes.elementsEqual(elements)
+            guard bytes.count == elements.count else { return false }
+            var index = elements.startIndex
+            for offset in 0..<bytes.count {
+                guard bytes[offset] == elements[index] else { return false }
+                index = elements.index(after: index)
+            }
+            return true
         }
     }
 }
@@ -180,80 +181,76 @@ extension MemoryStream {
 // MARK: untilEnd = true by default
 
 extension MemoryStream {
-    @inline(__always)
-    public func read<T>(
+    @inline(always)
+    public func read<T: ~Copyable>(
         while predicate: (UInt8) -> Bool,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) throws -> T {
         try read(mode: .untilEnd, while: predicate, body: body)
     }
 
-    @inline(__always)
+    @inline(always)
     public func consume(while predicate: (UInt8) -> Bool) throws {
         try consume(mode: .untilEnd, while: predicate)
     }
 }
 
-// MARK: [UInt8]
+// MARK: UniqueArray
 
 extension MemoryStream {
-    public func read(until byte: UInt8) throws -> [UInt8] {
-        try read(until: byte, body: [UInt8].init)
+    public func read(until byte: UInt8) throws -> UniqueArray<UInt8> {
+        try read(until: byte, body: { UniqueArray(copying: $0) })
     }
 
     @inlinable
-    public func read(count: Int) throws -> [UInt8] {
-        try read(count: count, body: [UInt8].init)
+    public func read(count: Int) throws -> UniqueArray<UInt8> {
+        try read(count: count, body: { UniqueArray(copying: $0) })
     }
 
     @inlinable
     public func read(
         mode: PredicateMode = .untilEnd,
         while predicate: (UInt8) -> Bool
-    ) throws -> [UInt8] {
-        try read(mode: mode, while: predicate, body: [UInt8].init)
+    ) throws -> UniqueArray<UInt8> {
+        try read(mode: mode, while: predicate, body: { UniqueArray(copying: $0) })
     }
 }
 
 // MARK: read line
 
 extension MemoryStream {
-    @usableFromInline
-    func consumeLineEnd() throws {
-        _ = try? consume(.cr)
-        _ = try consume(.lf)
-    }
-
     @inlinable
-    public func readLine<T>(
-        body: (UnsafeRawBufferPointer) throws -> T
-    ) -> T? {
-        do {
-            let result: T = try read(
-                mode: .strict,
-                while: { $0 != .cr && $0 != .lf },
-                body: body)
+    public func readLine<T: ~Copyable>(
+        body: (Span<UInt8>) throws -> T
+    ) throws -> T? {
+        var byteCount = 0
+        let result = try read(
+            mode: .untilEnd,
+            while: { $0 != .cr && $0 != .lf }
+        ) { buffer in
+            byteCount = buffer.count
+            return try body(buffer)
+        }
 
-            try consumeLineEnd()
-            return result
-        } catch {
+        guard remain > 0 else {
+            // End of stream, no line terminator left.
+            guard byteCount == 0 else { return consume result }
             return nil
         }
+
+        if (try? peek()) == .cr {
+            _ = try? consume(.cr)
+        }
+        if remain > 0, (try? peek()) == .lf {
+            _ = try? consume(.lf)
+        }
+        return result
     }
 
     @inlinable
-    public func readLine() throws -> String? {
-        try readLine(as: UTF8.self)
-    }
-
-    @inlinable
-    public func readLine<T>(as encoding: T.Type) throws -> String?
-    where T: Unicode.Encoding
-    {
-        return readLine { bytes in
-            guard bytes.count > 0 else { return "" }
-            let codeUnits = bytes.bindMemory(to: T.CodeUnit.self)
-            return String(decoding: codeUnits, as: encoding)
+    public func readLine() throws -> UniqueString? {
+        try readLine { bytes in
+            UniqueString(copying: bytes)
         }
     }
 }

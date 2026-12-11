@@ -1,15 +1,17 @@
+import UniqueString
+
 extension StreamReader {
     @inlinable
     public func peek(count: Int, as type: String.Type) async throws -> String {
         try await peek(count: count) { bytes in
-            String(decoding: bytes, as: UTF8.self)
+            bytes.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
         }
     }
 
     @inlinable
     public func read(count: Int, as type: String.Type) async throws -> String {
-        return try await read(count: count) { bytes in
-            String(decoding: bytes, as: UTF8.self)
+        try await read(count: count) { bytes in
+            bytes.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
         }
     }
 
@@ -20,12 +22,36 @@ extension StreamReader {
         as type: String.Type
     ) async throws -> String {
         try await read(mode: mode, while: predicate) { bytes in
-            String(decoding: bytes, as: UTF8.self)
+            bytes.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
         }
     }
 
     @inlinable
     public func readUntilEnd(as type: String.Type) async throws -> String {
+        try await read(mode: .untilEnd, while: { _ in true }, as: type)
+    }
+
+    @inlinable
+    public func peek(count: Int, as type: UniqueString.Type) async throws -> UniqueString {
+        try await peek(count: count) { UniqueString(copying: $0) }
+    }
+
+    @inlinable
+    public func read(count: Int, as type: UniqueString.Type) async throws -> UniqueString {
+        try await read(count: count) { UniqueString(copying: $0) }
+    }
+
+    @inlinable
+    public func read(
+        mode: PredicateMode,
+        while predicate: (UInt8) -> Bool,
+        as type: UniqueString.Type
+    ) async throws -> UniqueString {
+        try await read(mode: mode, while: predicate) { UniqueString(copying: $0) }
+    }
+
+    @inlinable
+    public func readUntilEnd(as type: UniqueString.Type) async throws -> UniqueString {
         try await read(mode: .untilEnd, while: { _ in true }, as: type)
     }
 }

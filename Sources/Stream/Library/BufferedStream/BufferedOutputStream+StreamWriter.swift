@@ -3,23 +3,23 @@ extension BufferedOutputStream: StreamWriter {
         if available <= 0 {
             try await flush()
         }
-        storage.advanced(by: buffered)
-            .assumingMemoryBound(to: UInt8.self)
-            .pointee = byte
+        storage[buffered] = byte
         buffered += 1
     }
 
     public func write<T: FixedWidthInteger>(_ value: T) async throws {
-        var value = value.bigEndian
-        return try await write(&value, byteCount: MemoryLayout<T>.size)
+        let byteCount = MemoryLayout<T>.size
+        for offset in 0..<byteCount {
+            let shift = (byteCount - 1 - offset) * 8
+            try await write(UInt8(truncatingIfNeeded: value >> shift))
+        }
     }
 
-    public func write(_ buffer: UnsafeRawPointer, byteCount: Int) async throws {
+    public func write(_ buffer: Span<UInt8>) async throws {
         var written = 0
-        while written < byteCount {
+        while written < buffer.count {
             let count = try await write(
-                from: buffer.advanced(by: written),
-                byteCount: byteCount - written
+                from: buffer.extracting(droppingFirst: written)
             )
             guard count > 0 else {
                 throw StreamError.insufficientData

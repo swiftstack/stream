@@ -1,15 +1,16 @@
 public typealias Stream = InputStream & OutputStream
 
-public protocol InputStream {
+// The core protocols are noncopyable and work with spans instead of raw
+// pointers: no unsafe types appear in the public API.
+
+public protocol InputStream: ~Copyable {
     func read(
-        to pointer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) async throws -> Int
 }
 
-public protocol OutputStream {
+public protocol OutputStream: ~Copyable {
     func write(
-        from buffer: UnsafeRawPointer,
-        byteCount: Int
+        from buffer: Span<UInt8>
     ) async throws -> Int
 }

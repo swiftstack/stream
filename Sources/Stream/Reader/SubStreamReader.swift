@@ -1,18 +1,19 @@
 extension StreamReader {
     // FIXME: Generalize SubStream type
-    public func withSubStreamReader<Size: FixedWidthInteger, Result>(
+    public func withSubStreamReader<Size: FixedWidthInteger, Result: ~Copyable>(
         sizedBy type: Size.Type,
         includingHeader: Bool = false,
         body: (MemoryStream) async throws -> Result
     ) async throws -> Result {
+        let size = try await read(type)
         let length = includingHeader
-            ? Int(try await read(type)) - MemoryLayout<Size>.size
-            : Int(try await read(type))
+            ? Int(size) - MemoryLayout<Size>.size
+            : Int(size)
         return try await withSubStreamReader(limitedBy: length, body: body)
     }
 
     // FIXME: Generalize SubStream type
-    public func withSubStreamReader<Result>(
+    public func withSubStreamReader<Result: ~Copyable>(
         limitedBy limit: Int,
         body: (MemoryStream) async throws -> Result
     ) async throws -> Result {
@@ -22,10 +23,9 @@ extension StreamReader {
     }
 }
 
-
 extension StreamReader {
     // FIXME: Generalize SubStream type
-    public func withSubStreamReader<Size: LengthHeader, Result>(
+    public func withSubStreamReader<Size: LengthHeader, Result: ~Copyable>(
         sizedBy type: Size.Type,
         body: (MemoryStream) async throws -> Result
     ) async throws -> Result {

@@ -5,21 +5,20 @@ import Testing
 func writerSizedBy() async throws {
     let message = "Hello, World!"
     let stream = MemoryStream(
-        capacity: message.count + MemoryLayout<UInt16>.size
+        capacity: message.utf8.count + MemoryLayout<UInt16>.size
     )
     try await stream.withSubStreamWriter(sizedBy: UInt16.self) { stream in
         try await stream.write(message)
     }
-    #expect(stream.buffer[..<2].elementsEqual([0x00, 0x0D]))
-    #expect(stream.buffer[2...].elementsEqual(message.utf8))
-    print([UInt8](stream.buffer[2...]))
+    #expect(stream.bytes[..<2].elementsEqual([0x00, 0x0D]))
+    #expect(stream.bytes[2...].elementsEqual(message.utf8))
 }
 
 @Test("SubStreamWriter withSubStreamWriter(sizedBy:includingHeader:)")
 func writerSizedByIncludingHeader() async throws {
     let message = "Hello, World!"
     let stream = MemoryStream(
-        capacity: message.count + MemoryLayout<UInt16>.size
+        capacity: message.utf8.count + MemoryLayout<UInt16>.size
     )
     try await stream.withSubStreamWriter(
         sizedBy: UInt16.self,
@@ -27,6 +26,32 @@ func writerSizedByIncludingHeader() async throws {
     ) { stream in
         try await stream.write(message)
     }
-    #expect(stream.buffer[..<2].elementsEqual([0x00, 0x0F]))
-    #expect(stream.buffer[2...].elementsEqual(message.utf8))
+    #expect(stream.bytes[..<2].elementsEqual([0x00, 0x0F]))
+    #expect(stream.bytes[2...].elementsEqual(message.utf8))
+}
+
+private struct UInt8Length: LengthHeader {
+    var value: Int
+
+    init(_ value: Int) {
+        self.value = value
+    }
+
+    init<T: StreamReader>(from stream: T) async throws {
+        self.value = Int(try await stream.read(UInt8.self))
+    }
+
+    func write<T: StreamWriter>(to stream: T) async throws {
+        try await stream.write(UInt8(value))
+    }
+}
+
+@Test("SubStreamWriter LengthHeader writes the payload length")
+func writerLengthHeader() async throws {
+    let stream = MemoryStream(capacity: 8)
+    try await stream.withSubStreamWriter(sizedBy: UInt8Length.self) { output in
+        try output.write([1, 2, 3].span)
+    }
+    #expect(stream.bytes[0] == 3)
+    #expect(stream.bytes[1..<4].elementsEqual([1, 2, 3]))
 }

@@ -1,8 +1,7 @@
-public class BufferedStream<BaseStream: Stream>: Stream {
+public final class BufferedStream<BaseStream: Stream> {
     public let inputStream: BufferedInputStream<BaseStream>
     public let outputStream: BufferedOutputStream<BaseStream>
 
-    @inline(__always)
     public init(baseStream: BaseStream, capacity: Int = 4096) {
         inputStream = BufferedInputStream(
             baseStream: baseStream, capacity: capacity)
@@ -10,23 +9,21 @@ public class BufferedStream<BaseStream: Stream>: Stream {
             baseStream: baseStream, capacity: capacity)
     }
 
-    @inline(__always)
+    @inline(always)
     public func read(
-        to buffer: UnsafeMutableRawPointer,
-        byteCount: Int
+        to buffer: inout MutableSpan<UInt8>
     ) async throws -> Int {
-        try await inputStream.read(to: buffer, byteCount: byteCount)
+        try await inputStream.read(to: &buffer)
     }
 
-    @inline(__always)
+    @inline(always)
     public func write(
-        from buffer: UnsafeRawPointer,
-        byteCount: Int
+        from buffer: Span<UInt8>
     ) async throws -> Int {
-        try await outputStream.write(from: buffer, byteCount: byteCount)
+        try await outputStream.write(from: buffer)
     }
 
-    @inline(__always)
+    @inline(always)
     public func flush() async throws {
         try await outputStream.flush()
     }

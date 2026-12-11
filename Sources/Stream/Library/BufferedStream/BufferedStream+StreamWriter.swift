@@ -7,7 +7,8 @@ extension BufferedStream: StreamWriter {
         try await outputStream.write(value)
     }
 
-    public func write(_ bytes: UnsafeRawPointer, byteCount: Int) async throws {
-        try await outputStream.write(bytes, byteCount: byteCount)
+    public func write(_ bytes: Span<UInt8>) async throws {
+        try await outputStream.write(bytes)
     }
+
 }

@@ -18,20 +18,35 @@ let package = Package(
     dependencies: [
         .package(
             name: "ASCII"),
+        .package(
+            name: "UniqueString"),
     ],
     targets: [
         .target(
             name: "Stream",
             dependencies: [
                 .product(name: "ASCII", package: "ASCII"),
+                .product(name: "UniqueString", package: "UniqueString"),
             ],
             swiftSettings: [
+                .enableExperimentalFeature("Lifetimes"),
                 .treatWarning("EmbeddedRestrictions", as: .error)
             ]),
         .testTarget(
             name: "Tests",
             dependencies: [
                 .target(name: "Stream"),
+            ],
+            swiftSettings: [
+                .enableExperimentalFeature("Lifetimes"),
+                .treatWarning("EmbeddedRestrictions", as: .error)
+            ]),
+        .executableTarget(
+            name: "Benchmarks",
+            dependencies: ["Stream"],
+            path: "./Benchmarks",
+            swiftSettings: [
+                .treatWarning("EmbeddedRestrictions", as: .error)
             ]),
     ]
 )

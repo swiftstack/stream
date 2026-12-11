@@ -7,9 +7,9 @@ extension BufferedStream: StreamReader {
         try await inputStream.peek()
     }
 
-    public func peek<T>(
+    public func peek<T: ~Copyable>(
         count: Int,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) async throws -> T {
         try await inputStream.peek(count: count, body: body)
     }
@@ -18,17 +18,17 @@ extension BufferedStream: StreamReader {
         try await inputStream.read(type)
     }
 
-    public func read<T>(
+    public func read<T: ~Copyable>(
         count: Int,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) async throws -> T {
         try await inputStream.read(count: count, body: body)
     }
 
-    public func read<T>(
+    public func read<T: ~Copyable>(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool,
-        body: (UnsafeRawBufferPointer) throws -> T
+        body: (Span<UInt8>) throws -> T
     ) async throws -> T {
         return try await inputStream.read(
             mode: mode, while: predicate, body: body)
