@@ -46,7 +46,7 @@ func bufferedInputStream() async throws {
 
 @Test("BufferedInputStream default capacity")
 func bufferedInputStreamDefaultCapacity() async throws {
-    let stream = BufferedInputStream(baseStream: MemoryStream(Span()))
+    let stream = BufferedInputStream(baseStream: MemoryStream(copying: Span()))
     #expect(stream.allocated == 256)
     #expect(stream.buffered == 0)
 }

@@ -29,7 +29,7 @@ func memoryStreamFuzz() throws {
         case 0: // write
             let count = random.next(20)
             let bytes = (0..<count).map { _ in random.byte() }
-            let written = try stream.write(from: bytes.span)
+            let written = try stream.write(bytes.span)
             #expect(written == count)
             if position + count > model.count {
                 model.append(contentsOf: repeatElement(0, count: position + count - model.count))
@@ -76,7 +76,7 @@ func bufferedStreamFuzz() async throws {
         for _ in 0..<50 {
             let count = random.next(80)
             let chunk = (0..<count).map { _ in random.byte() }
-            _ = try await stream.write(from: chunk.span)
+            _ = try await stream.write(chunk.span)
             written.append(contentsOf: chunk)
         }
         try await stream.flush()

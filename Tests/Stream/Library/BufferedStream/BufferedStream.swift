@@ -5,7 +5,7 @@ import Testing
 func bufferedStream() async throws {
     let stream = BufferedStream(baseStream: TestStream(), capacity: 10)
 
-    let result = try await stream.write(from: [0, 1, 2, 3, 4], byteCount: 5)
+    let result = try await stream.write([0, 1, 2, 3, 4], byteCount: 5)
     #expect(result == 5)
     #expect(stream.outputStream.buffered == 5)
 
@@ -34,7 +34,7 @@ func bufferedStreamSeekRelative() async throws {
     let memory = MemoryStream()
     let stream = BufferedStream(baseStream: memory, capacity: 4)
 
-    _ = try await stream.write(from: [0, 1, 2, 3, 4, 5, 6, 7], byteCount: 8)
+    _ = try await stream.write([0, 1, 2, 3, 4, 5, 6, 7], byteCount: 8)
     try await stream.flush()
 
     try await stream.seek(to: 4, from: .current)
@@ -49,7 +49,7 @@ func bufferedStreamPosition() async throws {
 
     #expect(try stream.position == 0)
 
-    _ = try await stream.write(from: [0, 1, 2], byteCount: 3)
+    _ = try await stream.write([0, 1, 2], byteCount: 3)
     #expect(stream.outputStream.buffered == 1)
     #expect(memory.position == 2)
     #expect(try stream.position == 3)
@@ -70,7 +70,7 @@ func bufferedStreamPosition() async throws {
 
 @Test("BufferedStream seek clears buffered input")
 func bufferedStreamSeekClearsInput() async throws {
-    let memory = MemoryStream([0, 1, 2, 3, 4, 5, 6, 7].span)
+    let memory = MemoryStream(copying: [0, 1, 2, 3, 4, 5, 6, 7].span)
     let stream = BufferedStream(baseStream: memory, capacity: 8)
 
     let readThree = try await stream.read(count: 3)
@@ -87,11 +87,11 @@ func bufferedStreamSeekClearsInput() async throws {
 @Test("BufferedStream position is ambiguous with both buffers non-empty")
 func bufferedStreamPositionAmbiguous() async throws {
     let memory = MemoryStream(reservingCapacity: 16)
-    _ = try memory.write(from: [1, 2, 3, 4], byteCount: 4)
+    _ = try memory.write([1, 2, 3, 4], byteCount: 4)
     try await memory.seek(to: .begin)
     let stream = BufferedStream(baseStream: memory, capacity: 4)
 
-    _ = try await stream.write(from: [9, 9, 9], byteCount: 3)
+    _ = try await stream.write([9, 9, 9], byteCount: 3)
     _ = try await stream.read(count: 1)
     #expect(stream.outputStream.buffered > 0)
     #expect(stream.inputStream.buffered > 0)

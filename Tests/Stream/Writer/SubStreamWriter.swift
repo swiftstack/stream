@@ -50,7 +50,7 @@ private struct UInt8Length: LengthHeader {
 func writerLengthHeader() async throws {
     let stream = MemoryStream(capacity: 8)
     try await stream.withSubStreamWriter(sizedBy: UInt8Length.self) { output in
-        try output.write([1, 2, 3].span)
+        try output.writeAll([1, 2, 3].span)
     }
     #expect(stream.bytes[0] == 3)
     #expect(stream.bytes[1..<4].elementsEqual([1, 2, 3]))

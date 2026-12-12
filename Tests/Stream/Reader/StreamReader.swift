@@ -5,7 +5,7 @@ import UniqueString
 @Test("StreamReader readUntilEnd()")
 func untilEnd() async throws {
     let helloBytes = [UInt8]("Hello, World!".utf8)
-    let stream = MemoryStream(helloBytes.span)
+    let stream = MemoryStream(copying: helloBytes.span)
     let bytes = try await stream.readUntilEnd()
     #expect(bytes.array == helloBytes)
 }
@@ -14,7 +14,7 @@ func untilEnd() async throws {
 func untilEndAsString() async throws {
     let helloString = "Hello, World!"
     let helloBytes = [UInt8](helloString.utf8)
-    let stream = MemoryStream(helloBytes.span)
+    let stream = MemoryStream(copying: helloBytes.span)
     let string = try await stream.readUntilEnd(as: UniqueString.self)
     #expect(string.string == helloString)
 }
@@ -62,6 +62,6 @@ func readLineEmptyLines() throws {
 
 @Test("StreamReader readLine() on an empty stream")
 func readLineEmptyStream() throws {
-    let stream = MemoryStream(Span())
+    let stream = MemoryStream(copying: Span())
     expectLine(try stream.readLine(), nil)
 }

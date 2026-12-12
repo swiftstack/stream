@@ -83,7 +83,7 @@ extension MemoryStream: InputStream {
 
 extension MemoryStream: OutputStream {
     public func write(
-        from buffer: Span<UInt8>
+        _ buffer: Span<UInt8>
     ) throws -> Int {
         if buffer.count > available && expandable {
             reallocate(reserving: buffer.count)

@@ -39,41 +39,41 @@ extension Array where Element == UInt8 {
 
 extension TestStream {
     func write(
-        from array: [Int],
+        _ array: [Int],
         byteCount: Int
     ) throws -> Int {
         let array = array.map(UInt8.init)
-        return write(from: array.span.extracting(first: byteCount))
+        return write(array.span.extracting(first: byteCount))
     }
 }
 
 extension MemoryStream {
     func write(
-        from array: [Int],
+        _ array: [Int],
         byteCount: Int
     ) throws -> Int {
         let array = array.map(UInt8.init)
-        return try write(from: array.span.extracting(first: byteCount))
+        return try write(array.span.extracting(first: byteCount))
     }
 }
 
 extension BufferedStream {
     func write(
-        from array: [Int],
+        _ array: [Int],
         byteCount: Int
     ) async throws -> Int {
         let array = array.map(UInt8.init)
-        return try await write(from: array.span.extracting(first: byteCount))
+        return try await write(array.span.extracting(first: byteCount))
     }
 }
 
 extension BufferedOutputStream {
     func write(
-        from array: [Int],
+        _ array: [Int],
         byteCount: Int
     ) async throws -> Int {
         let array = array.map(UInt8.init)
-        return try await write(from: array.span.extracting(first: byteCount))
+        return try await write(array.span.extracting(first: byteCount))
     }
 }
 

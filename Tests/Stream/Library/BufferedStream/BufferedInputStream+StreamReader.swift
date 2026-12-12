@@ -308,7 +308,7 @@ func bufferedInputStreamReaderConsumeUntil() async throws {
 
 @Test("BufferedInputStream+StreamReader consume empty")
 func bufferedInputStreamReaderConsumeEmpty() async throws {
-    let stream = BufferedInputStream(baseStream: MemoryStream(Span()))
+    let stream = BufferedInputStream(baseStream: MemoryStream(copying: Span()))
     await #expect(throws: StreamError.insufficientData) {
         try await stream.consume(count: 1)
     }
@@ -329,7 +329,7 @@ func bufferedInputStreamReaderFeedLessThanReadCount() async throws {
 @Test("BufferedInputStream+StreamReader advance position before callback")
 func bufferedInputStreamReaderAdvancePositionBeforeCallback() async throws {
     let stream = BufferedInputStream(
-        baseStream: MemoryStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].span))
+        baseStream: MemoryStream(copying: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].span))
     try await stream.readUntilEnd { _ in
         #expect(stream.readIndex == stream.writeIndex)
     }

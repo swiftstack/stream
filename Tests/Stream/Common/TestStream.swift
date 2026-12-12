@@ -15,7 +15,7 @@ final class TestStream: Stream {
     }
 
     func write(
-        from buffer: Span<UInt8>
+        _ buffer: Span<UInt8>
     ) -> Int {
         for index in 0..<buffer.count {
             bytes.append(buffer[index])

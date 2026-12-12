@@ -14,7 +14,7 @@ let pattern = [UInt8](repeating: 0xAB, count: size)
 
 func bufferedInput(capacity: Int, chunkSize: Int) async throws {
     let memory = MemoryStream(capacity: size)
-    _ = try memory.write(from: pattern.span)
+    _ = try memory.write(pattern.span)
     try memory.seek(to: 0, from: .begin)
 
     let input = BufferedInputStream(baseStream: memory, capacity: capacity)
@@ -37,7 +37,7 @@ func bufferedOutput(capacity: Int, chunkSize: Int) async throws {
     let chunk = [UInt8](repeating: 0xCD, count: chunkSize)
     var written = 0
     while written < size {
-        _ = try await output.write(from: chunk.span)
+        _ = try await output.write(chunk.span)
         written += chunkSize
     }
     try await output.flush()
@@ -48,7 +48,7 @@ func bufferedOutput(capacity: Int, chunkSize: Int) async throws {
 
 func memoryInput(chunkSize: Int) throws {
     let memory = MemoryStream(capacity: size)
-    _ = try memory.write(from: pattern.span)
+    _ = try memory.write(pattern.span)
     try memory.seek(to: 0, from: .begin)
 
     var chunk = [UInt8](repeating: 0, count: chunkSize)
@@ -67,7 +67,7 @@ func memoryOutput(chunkSize: Int) throws {
     let chunk = [UInt8](repeating: 0xCD, count: chunkSize)
     var written = 0
     while written < size {
-        _ = try memory.write(from: chunk.span)
+        _ = try memory.write(chunk.span)
         written += chunkSize
     }
     precondition(memory.byteCount == size)
@@ -80,7 +80,7 @@ func memoryWriteSpan(chunkSize: Int) throws {
     let chunk = [UInt8](repeating: 0xCD, count: chunkSize)
     var written = 0
     while written < size {
-        try memory.write(chunk.span)
+        try memory.writeAll(chunk.span)
         written += chunkSize
     }
     precondition(memory.byteCount == size)
@@ -92,7 +92,7 @@ func bufferedWriteSpan(capacity: Int, chunkSize: Int) async throws {
     let chunk = [UInt8](repeating: 0xCD, count: chunkSize)
     var written = 0
     while written < size {
-        try await output.write(chunk.span)
+        try await output.writeAll(chunk.span)
         written += chunkSize
     }
     try await output.flush()

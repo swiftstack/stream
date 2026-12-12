@@ -15,12 +15,11 @@ extension BufferedOutputStream: StreamWriter {
         }
     }
 
-    public func write(_ buffer: Span<UInt8>) async throws {
+    public func writeAll(_ buffer: Span<UInt8>) async throws {
         var written = 0
         while written < buffer.count {
             let count = try await write(
-                from: buffer.extracting(droppingFirst: written)
-            )
+                buffer.extracting(droppingFirst: written))
             guard count > 0 else {
                 throw StreamError.insufficientData
             }

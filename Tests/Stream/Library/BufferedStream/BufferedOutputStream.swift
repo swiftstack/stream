@@ -8,11 +8,11 @@ func bufferedOutputStream() async throws {
     #expect(stream.allocated == 10)
     #expect(stream.buffered == 0)
 
-    #expect(try await stream.write(from: [0, 1, 2, 3, 4], byteCount: 5) == 5)
+    #expect(try await stream.write([0, 1, 2, 3, 4], byteCount: 5) == 5)
     #expect(stream.buffered == 5)
-    #expect(try await stream.write(from: [5, 6], byteCount: 2) == 2)
+    #expect(try await stream.write([5, 6], byteCount: 2) == 2)
     #expect(stream.buffered == 7)
-    #expect(try await stream.write(from: [7, 8, 9], byteCount: 3) == 3)
+    #expect(try await stream.write([7, 8, 9], byteCount: 3) == 3)
     #expect(stream.buffered == 0)
 
     #expect(byteStream.bytes == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
@@ -20,14 +20,14 @@ func bufferedOutputStream() async throws {
 
     #expect(
         try await stream.write(
-            from: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8],
             byteCount: 9
         ) == 9
     )
     #expect(stream.buffered == 9)
     #expect(
         try await stream.write(
-            from: [9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+            [9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
             byteCount: 13
         )
         ==
@@ -43,12 +43,12 @@ func bufferedOutputStream() async throws {
 
     #expect(
         try await stream.write(
-            from: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8],
             byteCount: 9
         ) == 9
     )
     #expect(stream.buffered == 9)
-    #expect(try await stream.write(from: [9, 0, 1], byteCount: 3) == 3)
+    #expect(try await stream.write([9, 0, 1], byteCount: 3) == 3)
     #expect(stream.buffered == 2)
 
     #expect(byteStream.bytes == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
@@ -72,7 +72,7 @@ func bufferedOutputStreamDefaultCapacity() async throws {
 func outputPartialWrite() async throws {
     let base = PartialOutputStream(maxWrite: 3)
     let stream = BufferedOutputStream(baseStream: base, capacity: 8)
-    try await stream.write([UInt8](repeating: 1, count: 20).span)
+    try await stream.writeAll([UInt8](repeating: 1, count: 20).span)
     try await stream.flush()
     #expect(base.bytes.count == 20)
 }
@@ -81,7 +81,7 @@ func outputPartialWrite() async throws {
 func flushZeroWrite() async throws {
     let base = ZeroOutputStream()
     let stream = BufferedOutputStream(baseStream: base, capacity: 8)
-    try await stream.write([UInt8](repeating: 1, count: 4).span)
+    try await stream.writeAll([UInt8](repeating: 1, count: 4).span)
     // must not hang; should throw or complete
     await #expect(throws: (any Error).self) {
         try await stream.flush()
@@ -99,7 +99,7 @@ final class PartialOutputStream: OutputStream {
     }
 
     func write(
-        from buffer: Span<UInt8>
+        _ buffer: Span<UInt8>
     ) -> Int {
         let n = min(maxWrite, buffer.count)
         for i in 0..<n {
@@ -111,7 +111,7 @@ final class PartialOutputStream: OutputStream {
 
 final class ZeroOutputStream: OutputStream {
     func write(
-        from buffer: Span<UInt8>
+        _ buffer: Span<UInt8>
     ) -> Int {
         0
     }
@@ -123,7 +123,7 @@ func bufferedOutputStreamPosition() async throws {
     let stream = BufferedOutputStream(baseStream: base, capacity: 8)
 
     #expect(try stream.position == 0)
-    try await stream.write([1, 2, 3].span)
+    try await stream.writeAll([1, 2, 3].span)
     #expect(base.position == 0)
     #expect(try stream.position == 3)
 
@@ -136,7 +136,7 @@ func bufferedOutputStreamSeekFlushes() async throws {
     let base = MemoryStream()
     let stream = BufferedOutputStream(baseStream: base, capacity: 8)
 
-    try await stream.write([1, 2, 3].span)
+    try await stream.writeAll([1, 2, 3].span)
     try await stream.seek(to: 0, from: .begin)
 
     #expect(stream.buffered == 0)

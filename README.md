@@ -33,7 +33,7 @@ var span = buffer.mutableSpan
 let count = try await stream.read(to: &span)
 
 // Write and flush
-try await stream.write(from: bytes.span)
+try await stream.write(bytes.span)
 try await stream.flush()
 ```
 

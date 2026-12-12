@@ -11,6 +11,6 @@ public protocol InputStream: ~Copyable {
 
 public protocol OutputStream: ~Copyable {
     func write(
-        from buffer: Span<UInt8>
+        _ buffer: Span<UInt8>
     ) async throws -> Int
 }

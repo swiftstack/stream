@@ -11,7 +11,7 @@ extension StreamWriter {
             ? Size(output.position + MemoryLayout<Size>.size)
             : Size(output.position)
         try await write(sizeHeader)
-        try await write(output.span)
+        try await writeAll(output.span)
     }
 
     // FIXME: Generalize SubStream type
@@ -22,6 +22,6 @@ extension StreamWriter {
         let output = MemoryStream()
         try await task(output)
         try await type.init(output.position).write(to: self)
-        try await write(output.span)
+        try await writeAll(output.span)
     }
 }

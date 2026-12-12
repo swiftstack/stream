@@ -7,7 +7,7 @@ func stream() async throws {
     let stream = testStream as any Stream
     var input = MutableSpan<UInt8>()
     _ = try await stream.read(to: &input)
-    _ = try await stream.write(from: Span())
+    _ = try await stream.write(Span())
 }
 
 @Test("InputStream")
@@ -22,5 +22,5 @@ func inputStream() async throws {
 func outputStream() async throws {
     let testStream = TestStream()
     let outputStream = testStream as any OutputStream
-    _ = try await outputStream.write(from: Span())
+    _ = try await outputStream.write(Span())
 }

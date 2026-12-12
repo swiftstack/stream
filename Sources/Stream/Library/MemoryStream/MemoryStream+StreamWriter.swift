@@ -31,8 +31,8 @@ extension MemoryStream: StreamWriter {
         byteCount = max(byteCount, position)
     }
 
-    public func write(_ bytes: Span<UInt8>) throws {
-        guard try write(from: bytes) == bytes.count else {
+    public func writeAll(_ bytes: Span<UInt8>) throws {
+        guard try write(bytes) == bytes.count else {
             throw StreamError.notEnoughSpace
         }
     }
@@ -43,7 +43,7 @@ extension MemoryStream: StreamWriter {
 
 extension MemoryStream {
     public func write(_ bytes: [UInt8]) throws {
-        try write(bytes.span)
+        try writeAll(bytes.span)
     }
 
     public func write(_ string: String) throws {
@@ -52,7 +52,7 @@ extension MemoryStream {
 
     public func write(_ string: borrowing UniqueString) throws {
         try string.withUTF8Span { source in
-            try write(source)
+            try writeAll(source)
         }
     }
 }

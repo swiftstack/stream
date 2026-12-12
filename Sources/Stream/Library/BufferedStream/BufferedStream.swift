@@ -18,9 +18,9 @@ public final class BufferedStream<BaseStream: Stream> {
 
     @inline(always)
     public func write(
-        from buffer: Span<UInt8>
+        _ buffer: Span<UInt8>
     ) async throws -> Int {
-        try await outputStream.write(from: buffer)
+        try await outputStream.write(buffer)
     }
 
     @inline(always)

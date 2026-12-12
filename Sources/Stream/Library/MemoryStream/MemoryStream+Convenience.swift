@@ -1,7 +1,7 @@
 import UniqueString
 
 public extension MemoryStream {
-    convenience init(_ bytes: Span<UInt8>) {
+    convenience init(copying bytes: Span<UInt8>) {
         self.init(capacity: bytes.count)
         guard !bytes.isEmpty else { return }
         storage.replaceSubrange(0..<bytes.count, copying: bytes)

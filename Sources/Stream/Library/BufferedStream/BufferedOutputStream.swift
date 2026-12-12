@@ -25,7 +25,7 @@ public final class BufferedOutputStream<BaseStream: OutputStream> {
 
 extension BufferedOutputStream: OutputStream {
     public func write(
-        from buffer: Span<UInt8>
+        _ buffer: Span<UInt8>
     ) async throws -> Int {
         let byteCount = buffer.count
         guard byteCount > 0 else { return 0 }
@@ -60,7 +60,7 @@ extension BufferedOutputStream: OutputStream {
             if buffered > 0 {
                 try await flush()
             }
-            return try await baseStream.write(from: buffer)
+            return try await baseStream.write(buffer)
         }
     }
 
@@ -68,7 +68,7 @@ extension BufferedOutputStream: OutputStream {
         var total = 0
         while total < buffered {
             let bytes = storage.span.extracting(total..<buffered)
-            let sent = try await baseStream.write(from: bytes)
+            let sent = try await baseStream.write(bytes)
             guard sent > 0 else {
                 throw StreamError.notEnoughSpace
             }
