@@ -54,6 +54,11 @@ public struct MemoryStream: ~Copyable {
 
     /// Zeroes the gap between the end of the written data and the current
     /// position, so that writing past the written data leaves no garbage.
+    ///
+    /// The gap can only be non-empty after seeking forward past `byteCount`.
+    /// Storage is zero-initialized and growth re-zeroes the new tail, so
+    /// today the bytes there are already zero and this loop is a defensive
+    /// no-op. It is kept as the enforcement point for that invariant.
     @inline(always)
     mutating func zeroFillGap() {
         guard position > byteCount else {

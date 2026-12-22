@@ -1,5 +1,10 @@
 import UniqueString
 
+/// Typed writing over a byte stream.
+///
+/// `write<T: FixedWidthInteger>` is big-endian, matching `StreamReader`.
+/// `writeAll` retries partial writes and throws `StreamError.writeFailed`
+/// when the base stream makes no progress.
 public protocol StreamWriter: ~Copyable {
     mutating func write(_ byte: UInt8) async throws
     mutating func write<T: FixedWidthInteger>(_ value: T) async throws

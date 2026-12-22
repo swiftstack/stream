@@ -16,7 +16,12 @@ public struct BufferedStream<BaseStream: ~Copyable & InputStream & OutputStream>
     public mutating func read(
         to buffer: inout MutableSpan<UInt8>
     ) async throws -> Int {
-        try await input.read(to: &buffer, from: &baseStream)
+        // A pending write must reach the base stream before we read from
+        // it: the usual "write a request, read the response" pattern.
+        if output.buffered > 0 {
+            try await output.flush(to: &baseStream)
+        }
+        return try await input.read(to: &buffer, from: &baseStream)
     }
 
     @inline(always)

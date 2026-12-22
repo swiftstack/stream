@@ -16,6 +16,36 @@ contiguous memory, with buffering and a lot of reader/writer sugar.
 .package(url: "https://github.com/swiftstack/stream.git", branch: "dev")
 ```
 
+## Contracts
+
+`InputStream.read(to:)` returns the number of bytes written, at most
+`buffer.count`. `0` means end of stream.
+
+`OutputStream.write(_:)` returns the number of bytes accepted (a partial write
+is normal), or `0` when no progress is possible. `writeAll` and `flush` treat
+`0` as `StreamError.writeFailed`. If `write` throws, bytes reported by earlier
+successful calls are the only ones the caller may assume written.
+
+`StreamReader`:
+
+- `read<T: FixedWidthInteger>` reads big-endian (network byte order), matching
+  `StreamWriter.write<T>`;
+- `read`/`peek`/`consume` throw `StreamError.insufficientData` when the
+  requested count is not available;
+- `PredicateMode.strict` throws at EOF, `.untilEnd` returns what is available;
+- a `body` closure runs before the read position advances: if it throws, the
+  position does not move;
+- `cache(count:)` returns `false` when fewer than `count` bytes can be
+  buffered.
+
+`Seekable.position` is the logical position (buffered bytes accounted for).
+A successful `seek` discards buffered data; after a failed `seek` the position
+is unspecified.
+
+`BufferedStream` flushes pending output before reading from the shared base
+stream. `MemoryStream` and the buffered streams follow the same rules; a
+difference is a bug.
+
 ## Usage
 
 ```swift

@@ -21,7 +21,6 @@ public struct AllowedBytes: Sendable {
     }
 
     @inlinable
-    @usableFromInline
     func contains(_ byte: UInt8) -> Bool {
         let index = Int(byte)
         return bits[index >> 6] & (1 &<< UInt64(index & 63)) != 0

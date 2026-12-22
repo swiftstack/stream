@@ -1,11 +1,24 @@
 import ASCII
 import UniqueString
 
+/// How `read(while:)` treats the end of the stream.
 public enum PredicateMode {
+    /// Throw `StreamError.insufficientData` instead of stopping at EOF.
     case strict
+    /// Stop at EOF and return what was read.
     case untilEnd
 }
 
+/// Typed reading over a byte stream.
+///
+/// - `read<T: FixedWidthInteger>` is big-endian (network byte order),
+///   matching `StreamWriter`.
+/// - Methods taking a `body` call it with a borrowed span *before* the read
+///   position advances: if `body` throws, the position does not move.
+/// - `peek` never advances; `read(count:)` and `consume(count:)` throw
+///   `StreamError.insufficientData` when fewer bytes are available.
+/// - `cache(count:)` returns `false` when fewer than `count` bytes can be
+///   buffered.
 public protocol StreamReader: ~Copyable {
     mutating func cache(count: Int) async throws -> Bool
 
