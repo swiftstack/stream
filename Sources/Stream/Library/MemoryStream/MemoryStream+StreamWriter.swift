@@ -3,7 +3,7 @@ import UniqueString
 extension MemoryStream: StreamWriter {
     public mutating func write(_ byte: UInt8) throws {
         if available <= 0 && expandable {
-            reallocate(reserving: 1)
+            try reallocate(reserving: 1)
         }
         guard available > 0 else {
             throw StreamError.notEnoughSpace
@@ -17,7 +17,7 @@ extension MemoryStream: StreamWriter {
     public mutating func write<T: FixedWidthInteger>(_ value: T) throws {
         let size = MemoryLayout<T>.size
         if size > available && expandable {
-            reallocate(reserving: size)
+            try reallocate(reserving: size)
         }
         guard size <= available else {
             throw StreamError.notEnoughSpace

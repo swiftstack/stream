@@ -2,29 +2,40 @@ import UniqueString
 
 public extension MemoryStream {
     init(copying bytes: Span<UInt8>) {
-        self.init(capacity: bytes.count)
-        guard !bytes.isEmpty else { return }
-        storage.replaceSubrange(0..<bytes.count, copying: bytes)
-        byteCount = bytes.count
+        self.expandable = false
+        self.storage = UniqueArray(minimumCapacity: bytes.count)
+        self.storage.append(copying: bytes)
+        self.byteCount = bytes.count
+    }
+
+    init(taking bytes: consuming UniqueArray<UInt8>) {
+        let count = bytes.count
+        self.expandable = false
+        self.storage = bytes
+        self.byteCount = count
     }
 
     init(_ bytes: borrowing UniqueArray<UInt8>) {
-        self.init(capacity: bytes.count)
-        guard bytes.count > 0 else { return }
-        storage.replaceSubrange(0..<bytes.count, copying: bytes.span)
-        byteCount = bytes.count
+        self.init(copying: bytes.span)
     }
 
     init(_ string: String) {
-        self.init(UniqueString(decoding: Array(string.utf8)))
+        self.expandable = false
+        self.storage = UniqueArray()
+        var string = string
+        string.withUTF8 { source in
+            storage.append(copying: source)
+        }
+        self.byteCount = storage.count
     }
 
     init(_ string: borrowing UniqueString) {
-        self.init(capacity: string.utf8Count)
+        self.expandable = false
+        self.storage = UniqueArray()
         string.withUTF8Span { source in
             guard !source.isEmpty else { return }
-            storage.replaceSubrange(0..<source.count, copying: source)
-            byteCount = source.count
+            storage.append(copying: source)
         }
+        self.byteCount = storage.count
     }
 }

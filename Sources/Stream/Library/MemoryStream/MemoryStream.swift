@@ -40,12 +40,14 @@ public struct MemoryStream: ~Copyable {
 
     /// Expandable stream with reserved capacity
     public init(reservingCapacity capacity: Int = 0) {
+        precondition(capacity >= 0, "capacity must not be negative")
         self.expandable = true
         self.storage = UniqueArray(repeating: 0, count: capacity)
     }
 
     /// Non-resizable stream
     public init(capacity: Int) {
+        precondition(capacity >= 0, "capacity must not be negative")
         self.expandable = false
         self.storage = UniqueArray(repeating: 0, count: capacity)
     }
@@ -84,7 +86,7 @@ extension MemoryStream: OutputStream {
         _ buffer: Span<UInt8>
     ) throws -> Int {
         if buffer.count > available && expandable {
-            reallocate(reserving: buffer.count)
+            try reallocate(reserving: buffer.count)
         }
         let written = min(buffer.count, available)
         guard written > 0 else {
@@ -99,20 +101,29 @@ extension MemoryStream: OutputStream {
         return written
     }
 
-    mutating func reallocate(reserving additionalByteCount: Int) {
-        let capacity = nextSize(reserving: additionalByteCount)
+    mutating func reallocate(reserving additionalByteCount: Int) throws {
+        let capacity = try nextSize(reserving: additionalByteCount)
         var storage = UniqueArray<UInt8>(minimumCapacity: capacity)
-        storage.append(copying: self.storage.span)
+        storage.append(copying: self.storage.span.extracting(first: byteCount))
         storage.edit { output in
-            output.append(repeating: 0, count: capacity - self.capacity)
+            output.append(repeating: 0, count: capacity - byteCount)
         }
         self.storage = storage
     }
 
-    fileprivate func nextSize(reserving additionalByteCount: Int) -> Int {
-        var size = 256
-        while (capacity + additionalByteCount) > size {
-            size <<= 1
+    fileprivate func nextSize(reserving additionalByteCount: Int) throws -> Int {
+        let (needed, neededOverflow) =
+            position.addingReportingOverflow(additionalByteCount)
+        guard !neededOverflow else {
+            throw StreamError.notEnoughSpace
+        }
+        var size = max(256, capacity)
+        while size < needed {
+            let (next, growthOverflow) = size.multipliedReportingOverflow(by: 2)
+            guard !growthOverflow else {
+                throw StreamError.notEnoughSpace
+            }
+            size = next
         }
         return size
     }

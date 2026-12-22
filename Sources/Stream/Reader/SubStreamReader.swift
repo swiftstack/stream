@@ -31,7 +31,7 @@ extension StreamReader where Self: ~Copyable {
             throw StreamError.invalidLength
         }
         let bytes = try await read(count: limit)
-        var stream = MemoryStream(bytes)
+        var stream = MemoryStream(taking: bytes)
         return try await body(&stream)
     }
 }

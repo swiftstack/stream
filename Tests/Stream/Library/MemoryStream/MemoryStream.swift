@@ -185,9 +185,11 @@ func memoryStreamReallocate() async throws {
     let data300 = [UInt8](repeating: 111, count: 300)
 
     _ = try stream.write(data300.span)
-    #expect(stream.capacity == 1024)
+    // Growth is based on the bytes needed from the current position, not on
+    // the old capacity plus the write size.
+    #expect(stream.capacity == 512)
     #expect(stream.position == 308)
-    #expect(stream.available == 716)
+    #expect(stream.available == 204)
 
     var buffer = [UInt8](repeating: 0, count: 308)
     try stream.seek(to: 0, from: .begin)
@@ -195,9 +197,9 @@ func memoryStreamReallocate() async throws {
         try stream.read(to: &span)
     }
     #expect(buffer == [1, 2, 3, 4, 5, 6, 7, 8] + data300)
-    #expect(stream.capacity == 1024)
+    #expect(stream.capacity == 512)
     #expect(stream.position == 308)
-    #expect(stream.available == 716)
+    #expect(stream.available == 204)
 }
 
 @Test("MemoryStream capacity")
@@ -549,4 +551,29 @@ func memoryStreamNegativeCounts() throws {
         try stream.consume(count: -1)
     }
     #expect(stream.position == 0)
+}
+
+@Test("MemoryStream growth after seeking accounts for the position")
+func memoryStreamGrowthAfterSeek() throws {
+    var stream = MemoryStream(reservingCapacity: 300)
+    try stream.seek(to: 299, from: .begin)
+    try stream.writeAll([1, 2].span)
+    #expect(stream.capacity == 600)
+    #expect(stream.position == 301)
+    #expect(stream.byteCount == 301)
+    #expect(stream.storage[298] == 0)
+    #expect(stream.storage[299] == 1)
+    #expect(stream.storage[300] == 2)
+}
+
+@Test("MemoryStream takes ownership of an array")
+func memoryStreamTakingArray() throws {
+    var bytes = UniqueArray<UInt8>()
+    bytes.append(1)
+    bytes.append(2)
+    bytes.append(3)
+    var stream = MemoryStream(taking: bytes)
+    #expect(stream.capacity == 3)
+    #expect(stream.byteCount == 3)
+    #expect(try stream.read(count: 3).array == [1, 2, 3])
 }

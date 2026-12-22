@@ -69,6 +69,37 @@ func consumeOvershoot() async throws {
     #expect(bytes.array == [6, 7, 8])
 }
 
+@Test("consume(count:) does not allocate for a huge count")
+func consumeHugeCount() async throws {
+    let base = OneByteInputStream([1, 2, 3])
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
+
+    await #expect(throws: StreamError.insufficientData) {
+        try await stream.consume(count: Int.max)
+    }
+    #expect(stream.allocated == 4)
+    #expect(stream.buffered == 0)
+}
+
+@Test("consume(count:) preserves buffered data when base read throws")
+func consumePreservesBufferedOnError() async throws {
+    let base = FailOnceChunkedInputStream(
+        [1, 2, 3, 4], chunk: 2, failOnCall: 2)
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
+
+    let first = try await stream.read(count: 1)
+    #expect(first.array == [1])
+    #expect(stream.buffered == 1)
+
+    await #expect(throws: TestBufferedReadError.self) {
+        try await stream.consume(count: 3)
+    }
+    #expect(stream.buffered == 1)
+
+    let rest = try await stream.read(count: 3)
+    #expect(rest.array == [2, 3, 4])
+}
+
 @Test("cache(count:) with partial feed")
 func cachePartialFeed() async throws {
     let base = OneByteInputStream([1, 2, 3, 4, 5])

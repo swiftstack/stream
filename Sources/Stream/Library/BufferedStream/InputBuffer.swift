@@ -230,12 +230,39 @@ extension InputBuffer {
         }
 
         var rest = count - buffered
-        clear()
 
-        if rest > allocated && expandable {
-            reallocate(byteCount: rest)
+        // First try to append what is missing after the buffered bytes. If
+        // the base read fails, the already buffered bytes remain available,
+        // and if it returns enough, the overshoot stays buffered too.
+        let bufferedCount = buffered
+        if bufferedCount > 0, bufferedCount < allocated {
+            if readIndex > 0 {
+                shift()
+            }
+            let read: Int
+            do {
+                var full = storage.mutableSpan
+                var tail = full._mutatingExtracting(droppingFirst: bufferedCount)
+                read = try await base.read(to: &tail)
+            }
+            precondition(
+                read >= 0 && read <= allocated - bufferedCount,
+                "InputStream.read returned an invalid byte count")
+            guard read > 0 else {
+                throw StreamError.insufficientData
+            }
+            if read >= rest {
+                advanceReadPosition(by: count)
+                return
+            }
+            rest -= read
+            clear()
+        } else {
+            clear()
         }
 
+        // Discard the rest in buffer-sized pieces; the last read may return
+        // more than requested, and those bytes stay in the buffer.
         var read = 0
         while rest > 0 {
             var span = storage.mutableSpan
