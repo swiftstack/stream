@@ -509,3 +509,44 @@ func memoryStreamSeekEndUsesByteCount() async throws {
         try stream.seek(to: 12, from: .end)
     }
 }
+
+@Test("MemoryStream seek overflow")
+func memoryStreamSeekOverflow() throws {
+    var stream = MemoryStream(capacity: 4)
+    _ = try stream.write([1], byteCount: 1)
+    #expect(stream.position == 1)
+
+    #expect(throws: StreamError.invalidSeekOffset) {
+        try stream.seek(to: Int.max, from: .current)
+    }
+    #expect(stream.position == 1)
+
+    #expect(throws: StreamError.invalidSeekOffset) {
+        try stream.seek(to: Int.max, from: .end)
+    }
+    #expect(stream.position == 1)
+
+    #expect(throws: StreamError.invalidSeekOffset) {
+        try stream.seek(to: Int.min, from: .begin)
+    }
+    #expect(stream.position == 1)
+}
+
+@Test("MemoryStream rejects negative counts")
+func memoryStreamNegativeCounts() throws {
+    var stream = MemoryStream("Hello")
+
+    #expect(throws: StreamError.invalidArgument) {
+        _ = try stream.cache(count: -1)
+    }
+    #expect(throws: StreamError.invalidArgument) {
+        _ = try stream.peek(count: -1) { $0.count }
+    }
+    #expect(throws: StreamError.invalidArgument) {
+        _ = try stream.read(count: -1)
+    }
+    #expect(throws: StreamError.invalidArgument) {
+        try stream.consume(count: -1)
+    }
+    #expect(stream.position == 0)
+}

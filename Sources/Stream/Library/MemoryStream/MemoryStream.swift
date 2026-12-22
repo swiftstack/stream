@@ -120,16 +120,26 @@ extension MemoryStream: OutputStream {
 
 extension MemoryStream: Seekable {
     public mutating func seek(to offset: Int, from origin: SeekOrigin) throws {
-        var position: Int
-
+        let target: Int
         switch origin {
-        case .begin: position = offset
-        case .current: position = self.position + offset
-        case .end: position = byteCount + offset
+        case .begin:
+            target = offset
+        case .current:
+            let (value, overflow) = position.addingReportingOverflow(offset)
+            guard !overflow else {
+                throw StreamError.invalidSeekOffset
+            }
+            target = value
+        case .end:
+            let (value, overflow) = byteCount.addingReportingOverflow(offset)
+            guard !overflow else {
+                throw StreamError.invalidSeekOffset
+            }
+            target = value
         }
 
-        switch position {
-        case 0...capacity: self.position = position
+        switch target {
+        case 0...capacity: position = target
         default: throw StreamError.invalidSeekOffset
         }
     }

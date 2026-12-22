@@ -82,6 +82,7 @@ struct InputBuffer: ~Copyable {
 
     @usableFromInline
     mutating func reallocate(byteCount: Int) {
+        precondition(byteCount >= buffered)
         let count = buffered
         var storage = UniqueArray<UInt8>(minimumCapacity: byteCount)
         storage.append(copying: self.storage.span.extracting(readIndex..<writeIndex))
@@ -95,20 +96,37 @@ struct InputBuffer: ~Copyable {
 
     @usableFromInline
     mutating func ensure(count requested: Int) throws {
-        guard used + requested > allocated else {
+        guard requested >= 0 else {
+            throw StreamError.invalidArgument
+        }
+        let (needed, neededOverflow) = used.addingReportingOverflow(requested)
+        guard !neededOverflow else {
+            throw StreamError.notEnoughSpace
+        }
+        guard needed > allocated else {
             return
         }
 
+        let (combined, combinedOverflow) =
+            buffered.addingReportingOverflow(requested)
         switch expandable {
         case false:
-            guard buffered + requested <= allocated else {
+            guard !combinedOverflow, combined <= allocated else {
                 throw StreamError.notEnoughSpace
             }
             shift()
-        case true where buffered + requested <= allocated / 2:
+        case true where !combinedOverflow && combined <= allocated / 2:
             shift()
         default:
-            reallocate(byteCount: (buffered + requested) * 2)
+            guard !combinedOverflow else {
+                throw StreamError.notEnoughSpace
+            }
+            let (newCapacity, capacityOverflow) =
+                combined.multipliedReportingOverflow(by: 2)
+            guard !capacityOverflow else {
+                throw StreamError.notEnoughSpace
+            }
+            reallocate(byteCount: newCapacity)
         }
     }
 }
@@ -188,6 +206,9 @@ extension InputBuffer {
         var full = storage.mutableSpan
         var tail = full._mutatingExtracting(droppingFirst: writeIndex)
         let count = try await base.read(to: &tail)
+        precondition(
+            count >= 0 && count <= tail.count,
+            "InputStream.read returned an invalid byte count")
         guard count > 0 else {
             return false
         }
@@ -200,6 +221,9 @@ extension InputBuffer {
         count: Int,
         from base: inout Base
     ) async throws {
+        guard count >= 0 else {
+            throw StreamError.invalidArgument
+        }
         guard buffered < count else {
             advanceReadPosition(by: count)
             return
@@ -216,6 +240,9 @@ extension InputBuffer {
         while rest > 0 {
             var span = storage.mutableSpan
             read = try await base.read(to: &span)
+            precondition(
+                read >= 0 && read <= span.count,
+                "InputStream.read returned an invalid byte count")
             guard read > 0 else {
                 throw StreamError.insufficientData
             }
@@ -235,6 +262,9 @@ extension InputBuffer {
         count: Int,
         from base: inout Base
     ) async throws -> Bool {
+        guard count >= 0 else {
+            throw StreamError.invalidArgument
+        }
         if count > buffered {
             try ensure(count: count)
             while buffered < count, try await feed(from: &base) {}
@@ -258,6 +288,9 @@ extension InputBuffer {
         body: (Span<UInt8>) throws -> T,
         from base: inout Base
     ) async throws -> T {
+        guard count >= 0 else {
+            throw StreamError.invalidArgument
+        }
         if count > buffered {
             try ensure(count: count)
             while buffered < count, try await feed(from: &base) {}
@@ -303,6 +336,9 @@ extension InputBuffer {
         from base: inout Base,
         body: (Span<UInt8>) throws -> T
     ) async throws -> T {
+        guard count >= 0 else {
+            throw StreamError.invalidArgument
+        }
         if count > buffered {
             if count > allocated {
                 try ensure(count: count)

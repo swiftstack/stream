@@ -138,6 +138,38 @@ func bufferedInputStreamReaderReadFixedCapacity() async throws {
 
 private struct TestBodyError: Error {}
 
+@Test("BufferedInputStream+StreamReader rejects negative counts")
+func bufferedInputStreamReaderNegativeCounts() async throws {
+    var stream = BufferedInputStream(
+        baseStream: MemoryStream("Hello"),
+        capacity: 4)
+
+    await #expect(throws: StreamError.invalidArgument) {
+        _ = try await stream.cache(count: -1)
+    }
+    await #expect(throws: StreamError.invalidArgument) {
+        _ = try await stream.peek(count: -1) { $0.count }
+    }
+    await #expect(throws: StreamError.invalidArgument) {
+        _ = try await stream.read(count: -1)
+    }
+    await #expect(throws: StreamError.invalidArgument) {
+        try await stream.consume(count: -1)
+    }
+    #expect(stream.buffered == 0)
+}
+
+@Test("BufferedInputStream+StreamReader rejects huge read counts")
+func bufferedInputStreamReaderHugeCount() async throws {
+    var stream = BufferedInputStream(
+        baseStream: MemoryStream("Hello"),
+        capacity: 4)
+
+    await #expect(throws: StreamError.notEnoughSpace) {
+        _ = try await stream.read(count: Int.max)
+    }
+}
+
 @Test("BufferedInputStream+StreamReader does not consume when read body throws")
 func bufferedInputStreamReaderThrowingBodyDoesNotConsume() async throws {
     let bytes: [UInt8] = [1, 2, 3, 4]

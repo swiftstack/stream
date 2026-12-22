@@ -7,9 +7,21 @@ extension StreamWriter where Self: ~Copyable {
     ) async throws {
         var output = MemoryStream()
         try await task(&output)
-        let sizeHeader = includingHeader
-            ? Size(output.position + MemoryLayout<Size>.size)
-            : Size(output.position)
+        let length = output.byteCount
+        let sizeHeader: Size
+        if includingHeader {
+            let headerSize = MemoryLayout<Size>.size
+            let (total, overflow) = length.addingReportingOverflow(headerSize)
+            guard !overflow, let header = Size(exactly: total) else {
+                throw StreamError.invalidLength
+            }
+            sizeHeader = header
+        } else {
+            guard let header = Size(exactly: length) else {
+                throw StreamError.invalidLength
+            }
+            sizeHeader = header
+        }
         try await write(sizeHeader)
         try await writeAll(output.span)
     }
@@ -21,7 +33,7 @@ extension StreamWriter where Self: ~Copyable {
     ) async throws {
         var output = MemoryStream()
         try await task(&output)
-        try await type.init(output.position).write(to: &self)
+        try await type.init(output.byteCount).write(to: &self)
         try await writeAll(output.span)
     }
 }

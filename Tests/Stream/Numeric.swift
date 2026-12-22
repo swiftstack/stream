@@ -100,6 +100,13 @@ func doubleInvalidInput() async throws {
     #expect(try await invalidExponent.parse(Double.self) == 42)
     #expect(invalidExponent.position == 2)
     #expect(try await invalidExponent.readUntilEnd().array == [UInt8]("e".utf8))
+
+    var trailingPeriodExponent = MemoryStream("42.e3")
+    #expect(try await trailingPeriodExponent.parse(Double.self) == 42)
+    #expect(trailingPeriodExponent.position == 3)
+    #expect(
+        try await trailingPeriodExponent.readUntilEnd().array
+        == [UInt8]("e3".utf8))
 }
 
 @Test("Numeric parsing through a buffered stream")

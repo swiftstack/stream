@@ -33,12 +33,12 @@ extension StreamReader where Self: ~Copyable {
 
     @inlinable
     public mutating func peek(count: Int, as type: UniqueString.Type) async throws -> UniqueString {
-        try await peek(count: count) { UniqueString(copying: $0) }
+        try await peek(count: count) { UniqueString(decoding: $0) }
     }
 
     @inlinable
     public mutating func read(count: Int, as type: UniqueString.Type) async throws -> UniqueString {
-        try await read(count: count) { UniqueString(copying: $0) }
+        try await read(count: count) { UniqueString(decoding: $0) }
     }
 
     @inlinable
@@ -47,7 +47,7 @@ extension StreamReader where Self: ~Copyable {
         while predicate: (UInt8) -> Bool,
         as type: UniqueString.Type
     ) async throws -> UniqueString {
-        try await read(mode: mode, while: predicate) { UniqueString(copying: $0) }
+        try await read(mode: mode, while: predicate) { UniqueString(decoding: $0) }
     }
 
     @inlinable

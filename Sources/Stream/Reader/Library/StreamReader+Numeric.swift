@@ -62,6 +62,7 @@ extension StreamReader where Self: ~Copyable {
             return nil
         }
 
+        var allowsExponent = true
         if startsWithPeriod {
             _ = try await consume(.period)
             token.append(.period)
@@ -82,13 +83,20 @@ extension StreamReader where Self: ~Copyable {
             }
             if try await consumeIfPresent(.period) {
                 token.append(.period)
-                try await read(while: isDigit) { bytes in
+                let fractionCount = try await read(while: isDigit) { bytes in
                     token.append(copying: bytes)
+                    return bytes.count
+                }
+                // `42.` is accepted as 42, but `42.e3` is not a number:
+                // leave the exponent unread, as before.
+                if fractionCount == 0 {
+                    allowsExponent = false
                 }
             }
         }
 
-        if let marker = try await byte(at: 0),
+        if allowsExponent,
+           let marker = try await byte(at: 0),
            marker == .e || marker == .E {
             let next = try await byte(at: 1)
             var sign: UInt8?

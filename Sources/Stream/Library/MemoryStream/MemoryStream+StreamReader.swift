@@ -4,6 +4,9 @@ import ASCII
 
 extension MemoryStream: StreamReader {
     mutating func ensure(count: Int) throws {
+        guard count >= 0 else {
+            throw StreamError.invalidArgument
+        }
         guard remain >= count else {
             throw StreamError.insufficientData
         }
@@ -106,12 +109,10 @@ extension MemoryStream: StreamReader {
     }
 
     public mutating func cache(count: Int) throws -> Bool {
-        do {
-            try ensure(count: count)
-            return true
-        } catch {
-            return false
+        guard count >= 0 else {
+            throw StreamError.invalidArgument
         }
+        return remain >= count
     }
 }
 
@@ -253,7 +254,7 @@ extension MemoryStream {
     @inlinable
     public mutating func readLine() throws -> UniqueString? {
         try readLine { bytes in
-            UniqueString(copying: bytes)
+            UniqueString(decoding: bytes)
         }
     }
 }

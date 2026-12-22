@@ -55,3 +55,26 @@ func writerLengthHeader() async throws {
     #expect(stream.bytes[0] == 3)
     #expect(stream.bytes[1..<4].elementsEqual([1, 2, 3]))
 }
+
+@Test("SubStreamWriter rejects lengths that do not fit the header")
+func subStreamWriterInvalidLength() async throws {
+    var stream = MemoryStream()
+    await #expect(throws: StreamError.invalidLength) {
+        try await stream.withSubStreamWriter(sizedBy: UInt8.self) { output in
+            try output.writeAll(
+                [UInt8](repeating: 1, count: 256).span)
+        }
+    }
+    #expect(stream.byteCount == 0)
+
+    await #expect(throws: StreamError.invalidLength) {
+        try await stream.withSubStreamWriter(
+            sizedBy: UInt8.self,
+            includingHeader: true
+        ) { output in
+            try output.writeAll(
+                [UInt8](repeating: 1, count: 255).span)
+        }
+    }
+    #expect(stream.byteCount == 0)
+}

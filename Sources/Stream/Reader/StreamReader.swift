@@ -200,7 +200,7 @@ extension StreamReader where Self: ~Copyable {
     @inlinable
     public mutating func readLine() async throws -> UniqueString? {
         try await readLine { bytes in
-            UniqueString(copying: bytes)
+            UniqueString(decoding: bytes)
         }
     }
 }

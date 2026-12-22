@@ -107,3 +107,14 @@ func consumeSequenceSpanInsufficientData() async throws {
         _ = try await stream.consume(sequence: tooLong.span)
     }
 }
+
+@Test("StreamReader decodes invalid UTF-8 when reading UniqueString")
+func readUniqueStringRepairsUTF8() async throws {
+    let bytes: [UInt8] = [0x61, 0xFF, 0x62]
+    var stream = MemoryStream(copying: bytes.span)
+    let string = try await stream.readUntilEnd(as: UniqueString.self)
+    #expect(string.string == "a\u{FFFD}b")
+
+    var lineStream = MemoryStream(copying: (bytes + [.lf]).span)
+    expectLine(try await lineStream.readLine(), "a\u{FFFD}b")
+}
