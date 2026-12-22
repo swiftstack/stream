@@ -133,9 +133,20 @@ extension OutputBuffer {
         to base: inout Base
     ) async throws {
         let byteCount = MemoryLayout<T>.size
-        for offset in 0..<byteCount {
-            let shift = (byteCount - 1 - offset) * 8
-            try await write(byte: UInt8(truncatingIfNeeded: value >> shift), to: &base)
+        var offset = 0
+        while offset < byteCount {
+            if available <= 0 {
+                try await flush(to: &base)
+            }
+            let count = min(available, byteCount - offset)
+            let start = buffered
+            for index in 0..<count {
+                let shift = (byteCount - 1 - offset - index) * 8
+                storage[start + index] =
+                    UInt8(truncatingIfNeeded: value >> shift)
+            }
+            buffered = start + count
+            offset += count
         }
     }
 

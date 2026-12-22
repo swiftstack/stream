@@ -203,3 +203,35 @@ func bufferedOutputStreamSeekFlushes() async throws {
     let read = try await stream.baseStream.read(count: 3)
     #expect(read.array == [1, 2, 3])
 }
+
+@Test("BufferedOutputStream writes integers across buffer boundaries")
+func bufferedOutputStreamIntegerWrites() async throws {
+    let values: [(UInt64, Int)] = [
+        (UInt64(UInt8.max), 1),
+        (UInt64(UInt16.max), 2),
+        (UInt64(UInt32.max), 4),
+        (UInt64.max, 8),
+    ]
+    for capacity in [1, 2, 3, 4, 8, 16] {
+        var expected: [UInt8] = []
+        for (value, size) in values {
+            for offset in 0..<size {
+                let shift = (size - 1 - offset) * 8
+                expected.append(UInt8(truncatingIfNeeded: value >> shift))
+            }
+        }
+
+        let base = TestStream()
+        var stream = BufferedOutputStream(baseStream: base, capacity: capacity)
+        for (value, size) in values {
+            switch size {
+            case 1: try await stream.write(UInt8(truncatingIfNeeded: value))
+            case 2: try await stream.write(UInt16(truncatingIfNeeded: value))
+            case 4: try await stream.write(UInt32(truncatingIfNeeded: value))
+            default: try await stream.write(value)
+            }
+        }
+        try await stream.flush()
+        #expect(stream.baseStream.bytes == expected)
+    }
+}

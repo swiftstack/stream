@@ -1,17 +1,30 @@
 public struct AllowedBytes: Sendable {
+    /// A 256-bit lookup table, four 64-bit words.
     @usableFromInline
-    let buffer: AllowedASCII
+    var bits: InlineArray<4, UInt64>
 
     public init(byteSet set: Set<UInt8>) {
-        var buffer = AllowedASCII(repeating: false)
+        var bits = InlineArray<4, UInt64>(repeating: 0)
         for byte in set {
-            buffer[Int(byte)] = true
+            let index = Int(byte)
+            bits[index >> 6] |= 1 &<< UInt64(index & 63)
         }
-        self.buffer = buffer
+        self.bits = bits
     }
 
     public init(asciiTable table: AllowedASCII) {
-        self.buffer = table
+        var bits = InlineArray<4, UInt64>(repeating: 0)
+        for index in 0..<256 where table[index] {
+            bits[index >> 6] |= 1 &<< UInt64(index & 63)
+        }
+        self.bits = bits
+    }
+
+    @inlinable
+    @usableFromInline
+    func contains(_ byte: UInt8) -> Bool {
+        let index = Int(byte)
+        return bits[index >> 6] & (1 &<< UInt64(index & 63)) != 0
     }
 }
 
@@ -21,17 +34,17 @@ extension StreamReader where Self: ~Copyable {
         allowedBytes: AllowedBytes,
         body: (Span<UInt8>) throws -> T
     ) async throws -> T {
-        let buffer = allowedBytes.buffer
+        let table = allowedBytes
         return try await read(
             mode: .untilEnd,
-            while: { buffer[Int($0)] },
+            while: { table.contains($0) },
             body: body)
     }
 
     @inline(always)
     public mutating func read(allowedBytes: AllowedBytes) async throws -> UniqueArray<UInt8> {
-        let buffer = allowedBytes.buffer
-        return try await read(while: { buffer[Int($0)] })
+        let table = allowedBytes
+        return try await read(while: { table.contains($0) })
     }
 }
 
