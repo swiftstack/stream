@@ -12,6 +12,7 @@ public struct BufferedStream<BaseStream: ~Copyable & InputStream & OutputStream>
         self.output = OutputBuffer(capacity: capacity)
     }
 
+    @inlinable
     @inline(always)
     public mutating func read(
         to buffer: inout MutableSpan<UInt8>
@@ -24,6 +25,7 @@ public struct BufferedStream<BaseStream: ~Copyable & InputStream & OutputStream>
         return try await input.read(to: &buffer, from: &baseStream)
     }
 
+    @inlinable
     @inline(always)
     public mutating func write(
         _ buffer: Span<UInt8>
@@ -31,6 +33,7 @@ public struct BufferedStream<BaseStream: ~Copyable & InputStream & OutputStream>
         try await output.write(buffer, to: &baseStream)
     }
 
+    @inlinable
     @inline(always)
     public mutating func flush() async throws {
         try await output.flush(to: &baseStream)

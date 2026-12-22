@@ -28,6 +28,7 @@ public struct AllowedBytes: Sendable {
 }
 
 extension StreamReader where Self: ~Copyable {
+    @inlinable
     @inline(always)
     public mutating func read<T: ~Copyable>(
         allowedBytes: AllowedBytes,
@@ -40,6 +41,7 @@ extension StreamReader where Self: ~Copyable {
             body: body)
     }
 
+    @inlinable
     @inline(always)
     public mutating func read(allowedBytes: AllowedBytes) async throws -> UniqueArray<UInt8> {
         let table = allowedBytes

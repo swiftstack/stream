@@ -13,11 +13,13 @@ public protocol StreamWriter: ~Copyable {
 }
 
 extension StreamWriter where Self: ~Copyable {
+    @inlinable
     @inline(always)
     public mutating func write(_ bytes: [UInt8]) async throws {
         try await writeAll(bytes.span)
     }
 
+    @inlinable
     @inline(always)
     public mutating func write(_ string: String) async throws {
         try await write([UInt8](string.utf8))

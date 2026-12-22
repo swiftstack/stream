@@ -120,6 +120,7 @@ extension MemoryStream: StreamReader {
 // Sync StreamReader extension overrides
 
 extension MemoryStream {
+    @inlinable
     @inline(always)
     public mutating func read<T: ~Copyable>(
         until byte: UInt8,
@@ -131,6 +132,7 @@ extension MemoryStream {
             body: body)
     }
 
+    @inlinable
     @inline(always)
     public mutating func readUntilEnd<T: ~Copyable>(
         body: (Span<UInt8>) throws -> T
@@ -183,6 +185,7 @@ extension MemoryStream {
 // MARK: untilEnd = true by default
 
 extension MemoryStream {
+    @inlinable
     @inline(always)
     public mutating func read<T: ~Copyable>(
         while predicate: (UInt8) -> Bool,
@@ -191,6 +194,7 @@ extension MemoryStream {
         try read(mode: .untilEnd, while: predicate, body: body)
     }
 
+    @inlinable
     @inline(always)
     public mutating func consume(while predicate: (UInt8) -> Bool) throws {
         try consume(mode: .untilEnd, while: predicate)

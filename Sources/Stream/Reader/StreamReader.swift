@@ -53,6 +53,7 @@ public protocol StreamReader: ~Copyable {
 }
 
 extension StreamReader where Self: ~Copyable {
+    @inlinable
     @inline(always)
     public mutating func read<T: ~Copyable>(
         until byte: UInt8,
@@ -64,6 +65,7 @@ extension StreamReader where Self: ~Copyable {
             body: body)
     }
 
+    @inlinable
     @inline(always)
     public mutating func readUntilEnd<T: ~Copyable>(
         body: (Span<UInt8>) throws -> T
@@ -140,6 +142,7 @@ extension StreamReader where Self: ~Copyable {
 // MARK: untilEnd = true by default
 
 extension StreamReader where Self: ~Copyable {
+    @inlinable
     @inline(always)
     public mutating func read<T: ~Copyable>(
         while predicate: (UInt8) -> Bool,
@@ -148,6 +151,7 @@ extension StreamReader where Self: ~Copyable {
         try await read(mode: .untilEnd, while: predicate, body: body)
     }
 
+    @inlinable
     @inline(always)
     public mutating func consume(while predicate: (UInt8) -> Bool) async throws {
         try await consume(mode: .untilEnd, while: predicate)
