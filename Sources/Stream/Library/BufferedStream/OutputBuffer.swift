@@ -75,16 +75,40 @@ extension OutputBuffer {
     mutating func flush<Base: ~Copyable & OutputStream>(
         to base: inout Base
     ) async throws {
-        var total = 0
-        while total < buffered {
-            let bytes = storage.span.extracting(total..<buffered)
-            let sent = try await base.write(bytes)
-            guard sent > 0 else {
-                throw StreamError.notEnoughSpace
+        var sentTotal = 0
+        do {
+            while sentTotal < buffered {
+                let remaining = buffered - sentTotal
+                let bytes = storage.span.extracting(sentTotal..<buffered)
+                let sent = try await base.write(bytes)
+                guard sent > 0 else {
+                    throw StreamError.writeFailed
+                }
+                precondition(
+                    sent <= remaining,
+                    "OutputStream.write returned more bytes than requested")
+                sentTotal += sent
             }
-            total += sent
+        } catch {
+            removeFirst(sentTotal)
+            throw error
         }
         buffered = 0
+    }
+
+    @usableFromInline
+    mutating func removeFirst(_ count: Int) {
+        guard count > 0 else { return }
+        let remaining = buffered - count
+        if remaining > 0 {
+            var span = storage.mutableSpan
+            span.withUnsafeMutableBytes { bytes in
+                bytes.baseAddress!.copyMemory(
+                    from: bytes.baseAddress!.advanced(by: count),
+                    byteCount: remaining)
+            }
+        }
+        buffered = remaining
     }
 }
 
@@ -125,8 +149,11 @@ extension OutputBuffer {
             let count = try await write(
                 buffer.extracting(droppingFirst: written), to: &base)
             guard count > 0 else {
-                throw StreamError.insufficientData
+                throw StreamError.writeFailed
             }
+            precondition(
+                count <= buffer.count - written,
+                "OutputStream.write returned more bytes than requested")
             written += count
         }
     }

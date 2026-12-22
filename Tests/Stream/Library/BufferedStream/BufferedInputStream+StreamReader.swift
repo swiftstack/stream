@@ -136,6 +136,33 @@ func bufferedInputStreamReaderReadFixedCapacity() async throws {
     #expect(stream.buffer.writeIndex == 10)
 }
 
+private struct TestBodyError: Error {}
+
+@Test("BufferedInputStream+StreamReader does not consume when read body throws")
+func bufferedInputStreamReaderThrowingBodyDoesNotConsume() async throws {
+    let bytes: [UInt8] = [1, 2, 3, 4]
+    var stream = BufferedInputStream(
+        baseStream: MemoryStream(copying: bytes.span),
+        capacity: 4)
+
+    await #expect(throws: TestBodyError.self) {
+        _ = try await stream.read(count: 2) { _ in
+            throw TestBodyError()
+        }
+    }
+    #expect(stream.buffered == 4)
+
+    await #expect(throws: TestBodyError.self) {
+        _ = try await stream.read(while: { $0 != 3 }) { _ in
+            throw TestBodyError()
+        }
+    }
+    #expect(stream.buffered == 4)
+
+    let result = try await stream.read(count: 2)
+    #expect(result.array == [1, 2])
+}
+
 @Test("BufferedInputStream+StreamReader reads negative signed integers")
 func bufferedInputStreamReaderReadSignedInteger() async throws {
     let bytes: [UInt8] = [
@@ -369,6 +396,51 @@ func bufferedInputStreamReaderReadLineNoTerminator() async throws {
     let line = try await stream.readLine()
     let end = try await stream.readLine()
     expectLine(line, "line")
+    expectLine(end, nil)
+}
+
+private struct TestReadError: Error {}
+
+private final class ErrorAfterBytes: InputStream {
+    var bytes: [UInt8]
+
+    init(_ bytes: [UInt8]) {
+        self.bytes = bytes
+    }
+
+    func read(to buffer: inout MutableSpan<UInt8>) throws -> Int {
+        guard !bytes.isEmpty else {
+            throw TestReadError()
+        }
+        let count = min(bytes.count, buffer.count)
+        for index in 0..<count {
+            buffer[index] = bytes[index]
+        }
+        bytes.removeFirst(count)
+        return count
+    }
+}
+
+@Test("readLine propagates errors after CR")
+func bufferedInputStreamReaderReadLineErrorAfterCR() async throws {
+    var stream = BufferedInputStream(
+        baseStream: ErrorAfterBytes([UInt8]("line\r".utf8)),
+        capacity: 16)
+
+    await #expect(throws: TestReadError.self) {
+        _ = try await stream.readLine()
+    }
+}
+
+@Test("readLine returns a line ending with CR at end of stream")
+func bufferedInputStreamReaderReadLineTrailingCR() async throws {
+    var stream = BufferedInputStream(
+        baseStream: MemoryStream("line\r"),
+        capacity: 16)
+
+    let line = try await stream.readLine()
+    expectLine(line, "line")
+    let end = try await stream.readLine()
     expectLine(end, nil)
 }
 

@@ -136,13 +136,27 @@ extension InputBuffer {
         // we don't have enough data and can buffer the rest after read
         case -(allocated-1)..<0:
             let flushed = buffered
-            _flush(to: &buffer)
+            buffer.updateSubrange(
+                0..<flushed,
+                copying: storage.span.extracting(readIndex..<writeIndex))
+            if readIndex > 0 {
+                shift()
+            }
             var storageSpan = storage.mutableSpan
-            let read = try await base.read(to: &storageSpan)
-            writeIndex = read
-            let remain = min(buffered, byteCount - flushed)
-            _copyBuffered(to: &buffer, at: flushed, count: remain)
-            advanceReadPosition(by: remain)
+            var tail = storageSpan._mutatingExtracting(droppingFirst: flushed)
+            let read = try await base.read(to: &tail)
+            precondition(
+                read >= 0 && read <= tail.count,
+                "InputStream.read returned an invalid byte count")
+            writeIndex = flushed + read
+            let remain = min(read, byteCount - flushed)
+            if remain > 0 {
+                buffer.updateSubrange(
+                    flushed..<(flushed + remain),
+                    copying: storage.span.extracting(
+                        flushed..<(flushed + remain)))
+            }
+            advanceReadPosition(by: flushed + remain)
             return flushed + remain
 
         // requested more than we can buffer, read directly into the buffer
@@ -151,9 +165,15 @@ extension InputBuffer {
                 return try await base.read(to: &buffer)
             }
             let flushed = buffered
-            _flush(to: &buffer)
+            buffer.updateSubrange(
+                0..<flushed,
+                copying: storage.span.extracting(readIndex..<writeIndex))
             var rest = buffer._mutatingExtracting(droppingFirst: flushed)
             let read = try await base.read(to: &rest)
+            precondition(
+                read >= 0 && read <= rest.count,
+                "InputStream.read returned an invalid byte count")
+            advanceReadPosition(by: flushed)
             return flushed + read
         }
     }
@@ -205,26 +225,6 @@ extension InputBuffer {
         advanceReadPosition(by: read + rest)
     }
 
-    @inlinable
-    mutating func _flush(to buffer: inout MutableSpan<UInt8>) {
-        buffer.updateSubrange(
-            0..<buffered,
-            copying: storage.span.extracting(readIndex..<writeIndex))
-        clear()
-    }
-
-    @inlinable
-    func _copyBuffered(
-        to buffer: inout MutableSpan<UInt8>,
-        at offset: Int,
-        count: Int
-    ) {
-        guard count > 0 else { return }
-        let source = storage.span
-        buffer.updateSubrange(
-            offset..<(offset + count),
-            copying: source.extracting(0..<count))
-    }
 }
 
 // MARK: StreamReader
@@ -317,8 +317,10 @@ extension InputBuffer {
             }
         }
         let start = readIndex
+        let result = try body(
+            storage.span.extracting(start..<(start + count)))
         advanceReadPosition(by: count)
-        return try body(storage.span.extracting(start..<(start + count)))
+        return result
     }
 
     @usableFromInline
@@ -344,8 +346,10 @@ extension InputBuffer {
         }
 
         let start = readIndex
+        let result = try body(
+            storage.span.extracting(start..<(start + read)))
         advanceReadPosition(by: read)
-        return try body(storage.span.extracting(start..<(start + read)))
+        return result
     }
 
     @usableFromInline

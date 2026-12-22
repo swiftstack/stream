@@ -83,9 +83,68 @@ func flushZeroWrite() async throws {
     var stream = BufferedOutputStream(baseStream: base, capacity: 8)
     try await stream.writeAll([UInt8](repeating: 1, count: 4).span)
     // must not hang; should throw or complete
-    await #expect(throws: (any Error).self) {
+    await #expect(throws: StreamError.writeFailed) {
         try await stream.flush()
     }
+}
+
+private struct TestFlushError: Error {}
+
+private final class FailOncePartialOutputStream: OutputStream {
+    var bytes: [UInt8] = []
+    let firstWriteCount: Int
+    private var calls = 0
+
+    init(firstWriteCount: Int) {
+        self.firstWriteCount = firstWriteCount
+    }
+
+    func write(_ buffer: Span<UInt8>) throws -> Int {
+        calls += 1
+        if calls == 1 {
+            let count = min(firstWriteCount, buffer.count)
+            for index in 0..<count {
+                bytes.append(buffer[index])
+            }
+            return count
+        }
+        if calls == 2 {
+            throw TestFlushError()
+        }
+        for index in 0..<buffer.count {
+            bytes.append(buffer[index])
+        }
+        return buffer.count
+    }
+}
+
+@Test("flush keeps unsent bytes after a partial write error")
+func flushPartialWriteError() async throws {
+    let base = FailOncePartialOutputStream(firstWriteCount: 2)
+    var stream = BufferedOutputStream(baseStream: base, capacity: 8)
+
+    try await stream.writeAll([1, 2, 3, 4].span)
+    await #expect(throws: TestFlushError.self) {
+        try await stream.flush()
+    }
+    #expect(stream.buffered == 2)
+    #expect(base.bytes == [1, 2])
+
+    try await stream.flush()
+    #expect(stream.buffered == 0)
+    #expect(base.bytes == [1, 2, 3, 4])
+}
+
+@Test("writeAll reports a zero-byte base write")
+func writeAllZeroWrite() async throws {
+    let base = ZeroOutputStream()
+    var stream = BufferedOutputStream(baseStream: base, capacity: 8)
+
+    await #expect(throws: StreamError.writeFailed) {
+        try await stream.writeAll(
+            [UInt8](repeating: 1, count: 16).span)
+    }
+    #expect(stream.buffered == 0)
 }
 
 // MARK: - helpers

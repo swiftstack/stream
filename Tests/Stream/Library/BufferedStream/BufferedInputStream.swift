@@ -96,6 +96,82 @@ func seekWithBufferedData() async throws {
     #expect(bytes2.array == [1, 2, 3, 4, 5])
 }
 
+private struct TestBufferedReadError: Error {}
+
+private final class FailOnceChunkedInputStream: InputStream {
+    var bytes: [UInt8]
+    let chunk: Int
+    private let failOnCall: Int
+    private var calls = 0
+
+    init(_ bytes: [UInt8], chunk: Int, failOnCall: Int) {
+        self.bytes = bytes
+        self.chunk = chunk
+        self.failOnCall = failOnCall
+    }
+
+    func read(to buffer: inout MutableSpan<UInt8>) throws -> Int {
+        calls += 1
+        if calls == failOnCall {
+            throw TestBufferedReadError()
+        }
+        let count = min(chunk, bytes.count, buffer.count)
+        for index in 0..<count {
+            buffer[index] = bytes[index]
+        }
+        bytes.removeFirst(count)
+        return count
+    }
+}
+
+@Test("read preserves buffered data when base read throws")
+func readPreservesBufferedOnBufferedError() async throws {
+    let base = FailOnceChunkedInputStream(
+        [1, 2, 3, 4], chunk: 2, failOnCall: 2)
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
+
+    let first = try await stream.read(count: 1)
+    #expect(first.array == [1])
+    #expect(stream.buffered == 1)
+
+    let storage = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: 3)
+    defer { storage.deallocate() }
+    var span = MutableSpan(_unsafeElements: storage)
+
+    await #expect(throws: TestBufferedReadError.self) {
+        _ = try await stream.read(to: &span)
+    }
+    #expect(stream.buffered == 1)
+
+    let count = try await stream.read(to: &span)
+    #expect(count == 3)
+    #expect(Array(storage.prefix(3)) == [2, 3, 4])
+}
+
+@Test("read preserves buffered data when direct base read throws")
+func readPreservesBufferedOnDirectError() async throws {
+    let base = FailOnceChunkedInputStream(
+        [1, 2, 3, 4], chunk: 2, failOnCall: 2)
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
+
+    let first = try await stream.read(count: 1)
+    #expect(first.array == [1])
+    #expect(stream.buffered == 1)
+
+    let storage = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: 5)
+    defer { storage.deallocate() }
+    var span = MutableSpan(_unsafeElements: storage)
+
+    await #expect(throws: TestBufferedReadError.self) {
+        _ = try await stream.read(to: &span)
+    }
+    #expect(stream.buffered == 1)
+
+    let count = try await stream.read(to: &span)
+    #expect(count == 3)
+    #expect(Array(storage.prefix(3)) == [2, 3, 4])
+}
+
 // MARK: - helpers
 
 final class TestInputStreamSequence: InputStream {

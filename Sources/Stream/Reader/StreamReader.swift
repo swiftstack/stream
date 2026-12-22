@@ -181,7 +181,11 @@ extension StreamReader where Self: ~Copyable {
             let next = try await peek()
             if next == .cr {
                 _ = try await consume(.cr)
-                _ = try? await consume(.lf)
+                do {
+                    _ = try await consume(.lf)
+                } catch StreamError.insufficientData {
+                    // CR at the end of the stream.
+                }
             } else if next == .lf {
                 _ = try await consume(.lf)
             }

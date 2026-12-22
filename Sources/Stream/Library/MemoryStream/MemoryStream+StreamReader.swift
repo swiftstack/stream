@@ -238,11 +238,14 @@ extension MemoryStream {
             return nil
         }
 
-        if (try? peek()) == .cr {
-            _ = try? consume(.cr)
-        }
-        if remain > 0, (try? peek()) == .lf {
-            _ = try? consume(.lf)
+        let next = try peek()
+        if next == .cr {
+            _ = try consume(.cr)
+            if remain > 0, try peek() == .lf {
+                _ = try consume(.lf)
+            }
+        } else if next == .lf {
+            _ = try consume(.lf)
         }
         return result
     }
