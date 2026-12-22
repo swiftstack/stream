@@ -1,4 +1,4 @@
-public final class AllowedBytes: Sendable {
+public struct AllowedBytes: Sendable {
     @usableFromInline
     let buffer: AllowedASCII
 
@@ -15,9 +15,9 @@ public final class AllowedBytes: Sendable {
     }
 }
 
-extension StreamReader {
+extension StreamReader where Self: ~Copyable {
     @inline(always)
-    public func read<T: ~Copyable>(
+    public mutating func read<T: ~Copyable>(
         allowedBytes: AllowedBytes,
         body: (Span<UInt8>) throws -> T
     ) async throws -> T {
@@ -29,7 +29,7 @@ extension StreamReader {
     }
 
     @inline(always)
-    public func read(allowedBytes: AllowedBytes) async throws -> UniqueArray<UInt8> {
+    public mutating func read(allowedBytes: AllowedBytes) async throws -> UniqueArray<UInt8> {
         let buffer = allowedBytes.buffer
         return try await read(while: { buffer[Int($0)] })
     }

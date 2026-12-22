@@ -20,7 +20,7 @@ private struct LCG {
 @Test("MemoryStream read/write/seek matches a model")
 func memoryStreamFuzz() throws {
     var random = LCG(state: 0x1234_5678_9ABC_DEF0)
-    let stream = MemoryStream(reservingCapacity: 16)
+    var stream = MemoryStream(reservingCapacity: 16)
     var model: [UInt8] = []
     var position = 0
 
@@ -70,7 +70,7 @@ func bufferedStreamFuzz() async throws {
     for _ in 0..<10 {
         let capacity = 1 + random.next(64)
         let memory = MemoryStream()
-        let stream = BufferedStream(baseStream: memory, capacity: capacity)
+        var stream = BufferedStream(baseStream: memory, capacity: capacity)
 
         var written: [UInt8] = []
         for _ in 0..<50 {

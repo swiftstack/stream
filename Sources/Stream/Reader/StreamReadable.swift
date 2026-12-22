@@ -1,9 +1,9 @@
 public protocol StreamReadable {
-    init<T: StreamReader>(from stream: T) async throws
+    init<T: ~Copyable & StreamReader>(from stream: inout T) async throws
 }
 
-public extension StreamReader {
-    func read<T: StreamReadable>(_ type: T.Type) async throws -> T {
-        try await T(from: self)
+public extension StreamReader where Self: ~Copyable {
+    mutating func read<T: StreamReadable>(_ type: T.Type) async throws -> T {
+        try await T(from: &self)
     }
 }

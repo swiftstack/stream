@@ -4,7 +4,7 @@ import Testing
 @Test("Stream")
 func stream() async throws {
     let testStream = TestStream()
-    let stream = testStream as any Stream
+    var stream = testStream as any Stream
     var input = MutableSpan<UInt8>()
     _ = try await stream.read(to: &input)
     _ = try await stream.write(Span())
@@ -13,7 +13,7 @@ func stream() async throws {
 @Test("InputStream")
 func inputStream() async throws {
     let testStream = TestStream()
-    let inputStream = testStream as any InputStream
+    var inputStream = testStream as any InputStream
     var input = MutableSpan<UInt8>()
     _ = try await inputStream.read(to: &input)
 }
@@ -21,6 +21,6 @@ func inputStream() async throws {
 @Test("OutputStream")
 func outputStream() async throws {
     let testStream = TestStream()
-    let outputStream = testStream as any OutputStream
+    var outputStream = testStream as any OutputStream
     _ = try await outputStream.write(Span())
 }

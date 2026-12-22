@@ -4,7 +4,7 @@ import Testing
 @Test("SubStreamWriter withSubStreamWriter(sizedBy:)")
 func writerSizedBy() async throws {
     let message = "Hello, World!"
-    let stream = MemoryStream(
+    var stream = MemoryStream(
         capacity: message.utf8.count + MemoryLayout<UInt16>.size
     )
     try await stream.withSubStreamWriter(sizedBy: UInt16.self) { stream in
@@ -17,7 +17,7 @@ func writerSizedBy() async throws {
 @Test("SubStreamWriter withSubStreamWriter(sizedBy:includingHeader:)")
 func writerSizedByIncludingHeader() async throws {
     let message = "Hello, World!"
-    let stream = MemoryStream(
+    var stream = MemoryStream(
         capacity: message.utf8.count + MemoryLayout<UInt16>.size
     )
     try await stream.withSubStreamWriter(
@@ -37,18 +37,18 @@ private struct UInt8Length: LengthHeader {
         self.value = value
     }
 
-    init<T: StreamReader>(from stream: T) async throws {
+    init<T: ~Copyable & StreamReader>(from stream: inout T) async throws {
         self.value = Int(try await stream.read(UInt8.self))
     }
 
-    func write<T: StreamWriter>(to stream: T) async throws {
+    func write<T: ~Copyable & StreamWriter>(to stream: inout T) async throws {
         try await stream.write(UInt8(value))
     }
 }
 
 @Test("SubStreamWriter LengthHeader writes the payload length")
 func writerLengthHeader() async throws {
-    let stream = MemoryStream(capacity: 8)
+    var stream = MemoryStream(capacity: 8)
     try await stream.withSubStreamWriter(sizedBy: UInt8Length.self) { output in
         try output.writeAll([1, 2, 3].span)
     }

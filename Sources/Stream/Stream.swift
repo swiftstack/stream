@@ -4,13 +4,13 @@ public typealias Stream = InputStream & OutputStream
 // pointers: no unsafe types appear in the public API.
 
 public protocol InputStream: ~Copyable {
-    func read(
+    mutating func read(
         to buffer: inout MutableSpan<UInt8>
     ) async throws -> Int
 }
 
 public protocol OutputStream: ~Copyable {
-    func write(
+    mutating func write(
         _ buffer: Span<UInt8>
     ) async throws -> Int
 }

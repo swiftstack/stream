@@ -48,7 +48,7 @@ extension TestStream {
 }
 
 extension MemoryStream {
-    func write(
+    mutating func write(
         _ array: [Int],
         byteCount: Int
     ) throws -> Int {
@@ -57,8 +57,8 @@ extension MemoryStream {
     }
 }
 
-extension BufferedStream {
-    func write(
+extension BufferedStream where BaseStream: ~Copyable {
+    mutating func write(
         _ array: [Int],
         byteCount: Int
     ) async throws -> Int {
@@ -67,8 +67,8 @@ extension BufferedStream {
     }
 }
 
-extension BufferedOutputStream {
-    func write(
+extension BufferedOutputStream where BaseStream: ~Copyable {
+    mutating func write(
         _ array: [Int],
         byteCount: Int
     ) async throws -> Int {
@@ -115,3 +115,11 @@ func expectLine(
     let actual = line.string
     #expect(actual == expected, sourceLocation: sourceLocation)
 }
+
+func typeName<T: ~Copyable>(of value: borrowing T) -> String {
+    String(describing: T.self)
+}
+
+func requireInputStream<T: ~Copyable & InputStream>(_ stream: borrowing T) {}
+func requireOutputStream<T: ~Copyable & OutputStream>(_ stream: borrowing T) {}
+func requireSeekable<T: ~Copyable & Seekable>(_ stream: borrowing T) {}

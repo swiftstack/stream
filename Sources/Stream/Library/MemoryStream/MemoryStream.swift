@@ -1,4 +1,4 @@
-public final class MemoryStream {
+public struct MemoryStream: ~Copyable {
     /// Backing storage. `storage.count` is the capacity: the whole buffer is
     /// initialized (with zeros), and `byteCount` tracks the written extent.
     var storage: UniqueArray<UInt8>
@@ -33,10 +33,8 @@ public final class MemoryStream {
     /// The written data.
     public var span: Span<UInt8> {
         @_lifetime(borrow self)
-        get {
-            _overrideLifetime(
-                storage.span.extracting(first: byteCount),
-                borrowing: self)
+        borrowing get {
+            storage.span.extracting(first: byteCount)
         }
     }
 
@@ -55,7 +53,7 @@ public final class MemoryStream {
     /// Zeroes the gap between the end of the written data and the current
     /// position, so that writing past the written data leaves no garbage.
     @inline(always)
-    func zeroFillGap() {
+    mutating func zeroFillGap() {
         guard position > byteCount else {
             return
         }
@@ -66,7 +64,7 @@ public final class MemoryStream {
 }
 
 extension MemoryStream: InputStream {
-    public func read(
+    public mutating func read(
         to buffer: inout MutableSpan<UInt8>
     ) throws -> Int {
         let count = min(buffer.count, remain)
@@ -82,7 +80,7 @@ extension MemoryStream: InputStream {
 }
 
 extension MemoryStream: OutputStream {
-    public func write(
+    public mutating func write(
         _ buffer: Span<UInt8>
     ) throws -> Int {
         if buffer.count > available && expandable {
@@ -101,7 +99,7 @@ extension MemoryStream: OutputStream {
         return written
     }
 
-    func reallocate(reserving additionalByteCount: Int) {
+    mutating func reallocate(reserving additionalByteCount: Int) {
         let capacity = nextSize(reserving: additionalByteCount)
         var storage = UniqueArray<UInt8>(minimumCapacity: capacity)
         storage.append(copying: self.storage.span)
@@ -121,7 +119,7 @@ extension MemoryStream: OutputStream {
 }
 
 extension MemoryStream: Seekable {
-    public func seek(to offset: Int, from origin: SeekOrigin) throws {
+    public mutating func seek(to offset: Int, from origin: SeekOrigin) throws {
         var position: Int
 
         switch origin {

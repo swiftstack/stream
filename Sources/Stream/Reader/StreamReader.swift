@@ -6,42 +6,42 @@ public enum PredicateMode {
     case untilEnd
 }
 
-public protocol StreamReader: AnyObject {
-    func cache(count: Int) async throws -> Bool
+public protocol StreamReader: ~Copyable {
+    mutating func cache(count: Int) async throws -> Bool
 
-    func peek() async throws -> UInt8
+    mutating func peek() async throws -> UInt8
 
-    func peek<T: ~Copyable>(
+    mutating func peek<T: ~Copyable>(
         count: Int,
         body: (Span<UInt8>) throws -> T
     ) async throws -> T
 
-    func read<T: FixedWidthInteger>(_ type: T.Type) async throws -> T
+    mutating func read<T: FixedWidthInteger>(_ type: T.Type) async throws -> T
 
-    func read<T: ~Copyable>(
+    mutating func read<T: ~Copyable>(
         count: Int,
         body: (Span<UInt8>) throws -> T
     ) async throws -> T
 
-    func read<T: ~Copyable>(
+    mutating func read<T: ~Copyable>(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool,
         body: (Span<UInt8>) throws -> T
     ) async throws -> T
 
-    func consume(count: Int) async throws
+    mutating func consume(count: Int) async throws
 
-    func consume(_ byte: UInt8) async throws -> Bool
+    mutating func consume(_ byte: UInt8) async throws -> Bool
 
-    func consume(
+    mutating func consume(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool
     ) async throws
 }
 
-extension StreamReader {
+extension StreamReader where Self: ~Copyable {
     @inline(always)
-    public func read<T: ~Copyable>(
+    public mutating func read<T: ~Copyable>(
         until byte: UInt8,
         body: (Span<UInt8>) throws -> T
     ) async throws -> T {
@@ -52,7 +52,7 @@ extension StreamReader {
     }
 
     @inline(always)
-    public func readUntilEnd<T: ~Copyable>(
+    public mutating func readUntilEnd<T: ~Copyable>(
         body: (Span<UInt8>) throws -> T
     ) async throws -> T {
         return try await read(
@@ -61,12 +61,24 @@ extension StreamReader {
             body: body)
     }
 
-    public func consume(until byte: UInt8) async throws {
+    public mutating func consume(until byte: UInt8) async throws {
         try await consume(mode: .strict, while: { $0 != byte })
     }
 
     @inlinable
-    public func consume<T>(sequence bytes: T) async throws -> Bool
+    public mutating func consume(sequence bytes: Span<UInt8>) async throws -> Bool {
+        guard try await cache(count: bytes.count) else {
+            throw StreamError.insufficientData
+        }
+        guard try await next(is: bytes) else {
+            return false
+        }
+        try await consume(count: bytes.count)
+        return true
+    }
+
+    @inlinable
+    public mutating func consume<T>(sequence bytes: T) async throws -> Bool
         where T: Collection, T.Element == UInt8
     {
         guard try await cache(count: bytes.count) else {
@@ -80,12 +92,23 @@ extension StreamReader {
     }
 
     @inlinable
-    public func consume(set: Set<UInt8>) async throws {
+    public mutating func consume(set: Set<UInt8>) async throws {
         try await consume(while: set.contains)
     }
 
     @inlinable
-    public func next<T: Collection>(is elements: T) async throws -> Bool
+    public mutating func next(is elements: Span<UInt8>) async throws -> Bool {
+        try await peek(count: elements.count) { bytes in
+            guard bytes.count == elements.count else { return false }
+            for index in 0..<bytes.count {
+                guard bytes[index] == elements[index] else { return false }
+            }
+            return true
+        }
+    }
+
+    @inlinable
+    public mutating func next<T: Collection>(is elements: T) async throws -> Bool
         where T.Element == UInt8
     {
         return try await peek(count: elements.count) { bytes in
@@ -102,9 +125,9 @@ extension StreamReader {
 
 // MARK: untilEnd = true by default
 
-extension StreamReader {
+extension StreamReader where Self: ~Copyable {
     @inline(always)
-    public func read<T: ~Copyable>(
+    public mutating func read<T: ~Copyable>(
         while predicate: (UInt8) -> Bool,
         body: (Span<UInt8>) throws -> T
     ) async throws -> T {
@@ -112,25 +135,25 @@ extension StreamReader {
     }
 
     @inline(always)
-    public func consume(while predicate: (UInt8) -> Bool) async throws {
+    public mutating func consume(while predicate: (UInt8) -> Bool) async throws {
         try await consume(mode: .untilEnd, while: predicate)
     }
 }
 
 // MARK: UniqueArray
 
-extension StreamReader {
-    public func read(until byte: UInt8) async throws -> UniqueArray<UInt8> {
+extension StreamReader where Self: ~Copyable {
+    public mutating func read(until byte: UInt8) async throws -> UniqueArray<UInt8> {
         try await read(until: byte, body: { UniqueArray(copying: $0) })
     }
 
     @inlinable
-    public func read(count: Int) async throws -> UniqueArray<UInt8> {
+    public mutating func read(count: Int) async throws -> UniqueArray<UInt8> {
         try await read(count: count, body: { UniqueArray(copying: $0) })
     }
 
     @inlinable
-    public func read(
+    public mutating func read(
         mode: PredicateMode = .untilEnd,
         while predicate: (UInt8) -> Bool
     ) async throws -> UniqueArray<UInt8> {
@@ -140,9 +163,9 @@ extension StreamReader {
 
 // MARK: read line
 
-extension StreamReader {
+extension StreamReader where Self: ~Copyable {
     @inlinable
-    public func readLine<T: ~Copyable>(
+    public mutating func readLine<T: ~Copyable>(
         body: (Span<UInt8>) throws -> T
     ) async throws -> T? {
         var byteCount = 0
@@ -171,7 +194,7 @@ extension StreamReader {
     }
 
     @inlinable
-    public func readLine() async throws -> UniqueString? {
+    public mutating func readLine() async throws -> UniqueString? {
         try await readLine { bytes in
             UniqueString(copying: bytes)
         }

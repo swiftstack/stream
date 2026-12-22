@@ -1,6 +1,6 @@
-extension StreamReader {
+extension StreamReader where Self: ~Copyable {
     @inlinable
-    public func readUntilEnd() async throws -> UniqueArray<UInt8> {
+    public mutating func readUntilEnd() async throws -> UniqueArray<UInt8> {
         try await readUntilEnd(body: { UniqueArray(copying: $0) })
     }
 }

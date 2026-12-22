@@ -4,10 +4,10 @@ import Testing
 @Test("BufferedStreamWriter write byte")
 func bufferedStreamWriterWriteByte() async throws {
     let stream = MemoryStream()
-    let output = BufferedOutputStream(baseStream: stream, capacity: 5)
+    var output = BufferedOutputStream(baseStream: stream, capacity: 5)
 
     try await output.write(UInt8(42))
     try await output.flush()
 
-    #expect(stream.writtenBytes.elementsEqual([42]))
+    #expect(output.baseStream.writtenBytes.elementsEqual([42]))
 }

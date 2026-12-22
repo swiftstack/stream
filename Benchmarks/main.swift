@@ -13,11 +13,11 @@ let pattern = [UInt8](repeating: 0xAB, count: size)
 // MARK: - buffered input
 
 func bufferedInput(capacity: Int, chunkSize: Int) async throws {
-    let memory = MemoryStream(capacity: size)
+    var memory = MemoryStream(capacity: size)
     _ = try memory.write(pattern.span)
     try memory.seek(to: 0, from: .begin)
 
-    let input = BufferedInputStream(baseStream: memory, capacity: capacity)
+    var input = BufferedInputStream(baseStream: memory, capacity: capacity)
     var chunk = [UInt8](repeating: 0, count: chunkSize)
     var span = chunk.mutableSpan
     var total = 0
@@ -33,7 +33,7 @@ func bufferedInput(capacity: Int, chunkSize: Int) async throws {
 
 func bufferedOutput(capacity: Int, chunkSize: Int) async throws {
     let memory = MemoryStream()
-    let output = BufferedOutputStream(baseStream: memory, capacity: capacity)
+    var output = BufferedOutputStream(baseStream: memory, capacity: capacity)
     let chunk = [UInt8](repeating: 0xCD, count: chunkSize)
     var written = 0
     while written < size {
@@ -41,13 +41,13 @@ func bufferedOutput(capacity: Int, chunkSize: Int) async throws {
         written += chunkSize
     }
     try await output.flush()
-    precondition(memory.byteCount == size, "wrote \(memory.byteCount) of \(size)")
+    precondition(output.baseStream.byteCount == size, "wrote \(output.baseStream.byteCount) of \(size)")
 }
 
 // MARK: - memory stream baseline
 
 func memoryInput(chunkSize: Int) throws {
-    let memory = MemoryStream(capacity: size)
+    var memory = MemoryStream(capacity: size)
     _ = try memory.write(pattern.span)
     try memory.seek(to: 0, from: .begin)
 
@@ -63,7 +63,7 @@ func memoryInput(chunkSize: Int) throws {
 }
 
 func memoryOutput(chunkSize: Int) throws {
-    let memory = MemoryStream()
+    var memory = MemoryStream()
     let chunk = [UInt8](repeating: 0xCD, count: chunkSize)
     var written = 0
     while written < size {
@@ -76,7 +76,7 @@ func memoryOutput(chunkSize: Int) throws {
 // MARK: - [UInt8] vs Span<UInt8>
 
 func memoryWriteSpan(chunkSize: Int) throws {
-    let memory = MemoryStream()
+    var memory = MemoryStream()
     let chunk = [UInt8](repeating: 0xCD, count: chunkSize)
     var written = 0
     while written < size {
@@ -88,7 +88,7 @@ func memoryWriteSpan(chunkSize: Int) throws {
 
 func bufferedWriteSpan(capacity: Int, chunkSize: Int) async throws {
     let memory = MemoryStream()
-    let output = BufferedOutputStream(baseStream: memory, capacity: capacity)
+    var output = BufferedOutputStream(baseStream: memory, capacity: capacity)
     let chunk = [UInt8](repeating: 0xCD, count: chunkSize)
     var written = 0
     while written < size {
@@ -96,7 +96,7 @@ func bufferedWriteSpan(capacity: Int, chunkSize: Int) async throws {
         written += chunkSize
     }
     try await output.flush()
-    precondition(memory.byteCount == size)
+    precondition(output.baseStream.byteCount == size)
 }
 
 // MARK: - run

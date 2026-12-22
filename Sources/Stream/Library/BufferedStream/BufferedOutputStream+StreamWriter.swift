@@ -1,29 +1,17 @@
-extension BufferedOutputStream: StreamWriter {
-    public func write(_ byte: UInt8) async throws {
-        if available <= 0 {
-            try await flush()
-        }
-        storage[buffered] = byte
-        buffered += 1
+extension BufferedOutputStream: StreamWriter where BaseStream: ~Copyable {
+    public mutating func write(_ byte: UInt8) async throws {
+        try await buffer.write(byte: byte, to: &baseStream)
     }
 
-    public func write<T: FixedWidthInteger>(_ value: T) async throws {
-        let byteCount = MemoryLayout<T>.size
-        for offset in 0..<byteCount {
-            let shift = (byteCount - 1 - offset) * 8
-            try await write(UInt8(truncatingIfNeeded: value >> shift))
-        }
+    public mutating func write<T: FixedWidthInteger>(_ value: T) async throws {
+        try await buffer.write(value: value, to: &baseStream)
     }
 
-    public func writeAll(_ buffer: Span<UInt8>) async throws {
-        var written = 0
-        while written < buffer.count {
-            let count = try await write(
-                buffer.extracting(droppingFirst: written))
-            guard count > 0 else {
-                throw StreamError.insufficientData
-            }
-            written += count
-        }
+    public mutating func writeAll(_ buffer: Span<UInt8>) async throws {
+        try await self.buffer.writeAll(buffer, to: &baseStream)
+    }
+
+    public mutating func flush() async throws {
+        try await buffer.flush(to: &baseStream)
     }
 }

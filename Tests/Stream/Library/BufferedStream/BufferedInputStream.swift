@@ -4,7 +4,7 @@ import Testing
 @Test("BufferedInputStream")
 func bufferedInputStream() async throws {
     let baseStream = TestInputStreamSequence()
-    let stream = BufferedInputStream(baseStream: baseStream, capacity: 10)
+    var stream = BufferedInputStream(baseStream: baseStream, capacity: 10)
     #expect(stream.allocated == 10)
     #expect(stream.buffered == 0)
 
@@ -40,8 +40,8 @@ func bufferedInputStream() async throws {
     #expect(stream.buffered == 9)
     _ = try await read(count: 9)
     #expect(stream.buffered == 0)
-    #expect(stream.readIndex == 0)
-    #expect(stream.writeIndex == 0)
+    #expect(stream.buffer.readIndex == 0)
+    #expect(stream.buffer.writeIndex == 0)
 }
 
 @Test("BufferedInputStream default capacity")
@@ -54,7 +54,7 @@ func bufferedInputStreamDefaultCapacity() async throws {
 @Test("consume(count:) across multiple feeds")
 func consumeMultiChunk() async throws {
     let base = OneByteInputStream([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-    let stream = BufferedInputStream(baseStream: base, capacity: 4)
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
     try await stream.consume(count: 10)
     #expect(stream.buffered == 0)
 }
@@ -62,7 +62,7 @@ func consumeMultiChunk() async throws {
 @Test("consume(count:) keeps overshoot bytes buffered")
 func consumeOvershoot() async throws {
     let base = BurstInputStream([1, 2, 3, 4, 5, 6, 7, 8], chunk: 3)
-    let stream = BufferedInputStream(baseStream: base, capacity: 4)
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
     try await stream.consume(count: 5)
     #expect(stream.buffered == 1)
     let bytes = try await stream.read(count: 3)
@@ -72,7 +72,7 @@ func consumeOvershoot() async throws {
 @Test("cache(count:) with partial feed")
 func cachePartialFeed() async throws {
     let base = OneByteInputStream([1, 2, 3, 4, 5])
-    let stream = BufferedInputStream(baseStream: base, capacity: 8)
+    var stream = BufferedInputStream(baseStream: base, capacity: 8)
     let cached = try await stream.cache(count: 5)
     #expect(cached)
 }
@@ -80,7 +80,7 @@ func cachePartialFeed() async throws {
 @Test("peek(count:) with partial feed")
 func peekPartialFeed() async throws {
     let base = BurstInputStream([1, 2, 3, 4, 5, 6, 7, 8], chunk: 3)
-    let stream = BufferedInputStream(baseStream: base, capacity: 4)
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
     let count = try await stream.peek(count: 5) { $0.count }
     #expect(count == 5)
 }
@@ -88,7 +88,7 @@ func peekPartialFeed() async throws {
 @Test("seek with buffered data")
 func seekWithBufferedData() async throws {
     let base = SeekableInputStream([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-    let stream = BufferedInputStream(baseStream: base, capacity: 8)
+    var stream = BufferedInputStream(baseStream: base, capacity: 8)
     let bytes = try await stream.read(count: 5)
     #expect(bytes.array == [1, 2, 3, 4, 5])
     try await stream.seek(to: 0, from: .begin)
@@ -172,15 +172,15 @@ final class SeekableInputStream: InputStream, Seekable {
 @Test("seek forward past the buffered window")
 func seekForwardPastBuffered() async throws {
     let base = SeekableInputStream(Array(0..<16))
-    let stream = BufferedInputStream(baseStream: base, capacity: 4)
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
 
     _ = try await stream.read(count: 2)
     #expect(stream.buffered == 2)
-    #expect(base.position == 4)
+    #expect(stream.baseStream.position == 4)
 
     try await stream.seek(to: 8, from: .current)
     #expect(stream.buffered == 0)
-    #expect(base.position == 10)
+    #expect(stream.baseStream.position == 10)
     #expect(try stream.position == 10)
     let byte10 = try await stream.read(count: 1)
     #expect(byte10.array == [10])
@@ -189,7 +189,7 @@ func seekForwardPastBuffered() async throws {
 @Test("seek inside the buffered window")
 func seekInsideBuffered() async throws {
     let base = SeekableInputStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-    let stream = BufferedInputStream(baseStream: base, capacity: 8)
+    var stream = BufferedInputStream(baseStream: base, capacity: 8)
 
     _ = try await stream.read(count: 2)
     #expect(stream.buffered == 6)
@@ -204,7 +204,7 @@ func seekInsideBuffered() async throws {
 @Test("position")
 func bufferedInputStreamPosition() async throws {
     let base = SeekableInputStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-    let stream = BufferedInputStream(baseStream: base, capacity: 4)
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
 
     #expect(try stream.position == 0)
     _ = try await stream.read(count: 1)

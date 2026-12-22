@@ -1,7 +1,7 @@
 import UniqueString
 
 extension MemoryStream: StreamWriter {
-    public func write(_ byte: UInt8) throws {
+    public mutating func write(_ byte: UInt8) throws {
         if available <= 0 && expandable {
             reallocate(reserving: 1)
         }
@@ -14,7 +14,7 @@ extension MemoryStream: StreamWriter {
         byteCount = max(byteCount, position)
     }
 
-    public func write<T: FixedWidthInteger>(_ value: T) throws {
+    public mutating func write<T: FixedWidthInteger>(_ value: T) throws {
         let size = MemoryLayout<T>.size
         if size > available && expandable {
             reallocate(reserving: size)
@@ -31,26 +31,26 @@ extension MemoryStream: StreamWriter {
         byteCount = max(byteCount, position)
     }
 
-    public func writeAll(_ bytes: Span<UInt8>) throws {
+    public mutating func writeAll(_ bytes: Span<UInt8>) throws {
         guard try write(bytes) == bytes.count else {
             throw StreamError.notEnoughSpace
         }
     }
 
-    public func flush() throws {
+    public mutating func flush() throws {
     }
 }
 
 extension MemoryStream {
-    public func write(_ bytes: [UInt8]) throws {
+    public mutating func write(_ bytes: [UInt8]) throws {
         try writeAll(bytes.span)
     }
 
-    public func write(_ string: String) throws {
+    public mutating func write(_ string: String) throws {
         try write([UInt8](string.utf8))
     }
 
-    public func write(_ string: borrowing UniqueString) throws {
+    public mutating func write(_ string: borrowing UniqueString) throws {
         try string.withUTF8Span { source in
             try writeAll(source)
         }

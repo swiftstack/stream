@@ -1,22 +1,22 @@
 import UniqueString
 
-extension StreamReader {
+extension StreamReader where Self: ~Copyable {
     @inlinable
-    public func peek(count: Int, as type: String.Type) async throws -> String {
+    public mutating func peek(count: Int, as type: String.Type) async throws -> String {
         try await peek(count: count) { bytes in
             bytes.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
         }
     }
 
     @inlinable
-    public func read(count: Int, as type: String.Type) async throws -> String {
+    public mutating func read(count: Int, as type: String.Type) async throws -> String {
         try await read(count: count) { bytes in
             bytes.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
         }
     }
 
     @inlinable
-    public func read(
+    public mutating func read(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool,
         as type: String.Type
@@ -27,22 +27,22 @@ extension StreamReader {
     }
 
     @inlinable
-    public func readUntilEnd(as type: String.Type) async throws -> String {
+    public mutating func readUntilEnd(as type: String.Type) async throws -> String {
         try await read(mode: .untilEnd, while: { _ in true }, as: type)
     }
 
     @inlinable
-    public func peek(count: Int, as type: UniqueString.Type) async throws -> UniqueString {
+    public mutating func peek(count: Int, as type: UniqueString.Type) async throws -> UniqueString {
         try await peek(count: count) { UniqueString(copying: $0) }
     }
 
     @inlinable
-    public func read(count: Int, as type: UniqueString.Type) async throws -> UniqueString {
+    public mutating func read(count: Int, as type: UniqueString.Type) async throws -> UniqueString {
         try await read(count: count) { UniqueString(copying: $0) }
     }
 
     @inlinable
-    public func read(
+    public mutating func read(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool,
         as type: UniqueString.Type
@@ -51,7 +51,7 @@ extension StreamReader {
     }
 
     @inlinable
-    public func readUntilEnd(as type: UniqueString.Type) async throws -> UniqueString {
+    public mutating func readUntilEnd(as type: UniqueString.Type) async throws -> UniqueString {
         try await read(mode: .untilEnd, while: { _ in true }, as: type)
     }
 }

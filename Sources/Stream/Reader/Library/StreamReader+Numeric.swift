@@ -1,7 +1,7 @@
 import ASCII
 
-extension StreamReader {
-    public func parse(_ type: Int.Type) async throws -> Int? {
+extension StreamReader where Self: ~Copyable {
+    public mutating func parse(_ type: Int.Type) async throws -> Int? {
         let isNegative: Bool
         do {
             isNegative = try await consume(.hyphenMinus)
@@ -19,7 +19,7 @@ extension StreamReader {
         return isNegative ? -integer : integer
     }
 
-    public func parse(_ type: Double.Type) async throws -> Double? {
+    public mutating func parse(_ type: Double.Type) async throws -> Double? {
         var bytes = UniqueArray<UInt8>()
 
         try await read(while: isDigit) {
@@ -39,9 +39,10 @@ extension StreamReader {
         return Double(string)
     }
 
-    private func isDigit(_ byte: UInt8) -> Bool {
-        byte >= .zero && byte <= .nine
-    }
+}
+
+private func isDigit(_ byte: UInt8) -> Bool {
+    byte >= .zero && byte <= .nine
 }
 
 extension Int {

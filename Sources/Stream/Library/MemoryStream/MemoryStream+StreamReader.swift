@@ -3,22 +3,22 @@ import UniqueString
 import ASCII
 
 extension MemoryStream: StreamReader {
-    func ensure(count: Int) throws {
+    mutating func ensure(count: Int) throws {
         guard remain >= count else {
             throw StreamError.insufficientData
         }
     }
 
-    func advance(by count: Int) {
+    mutating func advance(by count: Int) {
         position += count
     }
 
-    public func peek() throws -> UInt8 {
+    public mutating func peek() throws -> UInt8 {
         try ensure(count: 1)
         return storage[position]
     }
 
-    public func peek<T: ~Copyable>(
+    public mutating func peek<T: ~Copyable>(
         count: Int,
         body: (Span<UInt8>) throws -> T
     ) throws -> T {
@@ -26,13 +26,13 @@ extension MemoryStream: StreamReader {
         return try body(span.extracting(position..<(position + count)))
     }
 
-    public func read(_ type: UInt8.Type) throws -> UInt8 {
+    public mutating func read(_ type: UInt8.Type) throws -> UInt8 {
         try ensure(count: 1)
         defer { advance(by: 1) }
         return storage[position]
     }
 
-    public func read<T: FixedWidthInteger>(_ type: T.Type) throws -> T {
+    public mutating func read<T: FixedWidthInteger>(_ type: T.Type) throws -> T {
         let count = MemoryLayout<T>.size
         try ensure(count: count)
         var result: T = 0
@@ -43,7 +43,7 @@ extension MemoryStream: StreamReader {
         return result
     }
 
-    public func read<T: ~Copyable>(
+    public mutating func read<T: ~Copyable>(
         count: Int,
         body: (Span<UInt8>) throws -> T
     ) throws -> T {
@@ -53,7 +53,7 @@ extension MemoryStream: StreamReader {
         return result
     }
 
-    public func read<T: ~Copyable>(
+    public mutating func read<T: ~Copyable>(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool,
         body: (Span<UInt8>) throws -> T
@@ -75,12 +75,12 @@ extension MemoryStream: StreamReader {
         return result
     }
 
-    public func consume(count: Int) throws {
+    public mutating func consume(count: Int) throws {
         try ensure(count: count)
         advance(by: count)
     }
 
-    public func consume(_ byte: UInt8) throws -> Bool {
+    public mutating func consume(_ byte: UInt8) throws -> Bool {
         try ensure(count: 1)
         guard storage[position] == byte else {
             return false
@@ -89,7 +89,7 @@ extension MemoryStream: StreamReader {
         return true
     }
 
-    public func consume(
+    public mutating func consume(
         mode: PredicateMode,
         while predicate: (UInt8) -> Bool
     ) throws {
@@ -105,7 +105,7 @@ extension MemoryStream: StreamReader {
         }
     }
 
-    public func cache(count: Int) throws -> Bool {
+    public mutating func cache(count: Int) throws -> Bool {
         do {
             try ensure(count: count)
             return true
@@ -119,7 +119,7 @@ extension MemoryStream: StreamReader {
 
 extension MemoryStream {
     @inline(always)
-    public func read<T: ~Copyable>(
+    public mutating func read<T: ~Copyable>(
         until byte: UInt8,
         body: (Span<UInt8>) throws -> T
     ) throws -> T {
@@ -130,7 +130,7 @@ extension MemoryStream {
     }
 
     @inline(always)
-    public func readUntilEnd<T: ~Copyable>(
+    public mutating func readUntilEnd<T: ~Copyable>(
         body: (Span<UInt8>) throws -> T
     ) throws -> T {
         return try read(
@@ -139,12 +139,12 @@ extension MemoryStream {
             body: body)
     }
 
-    public func consume(until byte: UInt8) throws {
+    public mutating func consume(until byte: UInt8) throws {
         try consume(mode: .strict, while: { $0 != byte })
     }
 
     @inlinable
-    public func consume<T>(sequence bytes: T) throws -> Bool
+    public mutating func consume<T>(sequence bytes: T) throws -> Bool
     where T: Collection, T.Element == UInt8
     {
         guard try cache(count: bytes.count) else {
@@ -158,12 +158,12 @@ extension MemoryStream {
     }
 
     @inlinable
-    public func consume(set: Set<UInt8>) throws {
+    public mutating func consume(set: Set<UInt8>) throws {
         try consume(while: set.contains)
     }
 
     @inlinable
-    public func next<T: Collection>(is elements: T) throws -> Bool
+    public mutating func next<T: Collection>(is elements: T) throws -> Bool
     where T.Element == UInt8
     {
         return try peek(count: elements.count) { bytes in
@@ -182,7 +182,7 @@ extension MemoryStream {
 
 extension MemoryStream {
     @inline(always)
-    public func read<T: ~Copyable>(
+    public mutating func read<T: ~Copyable>(
         while predicate: (UInt8) -> Bool,
         body: (Span<UInt8>) throws -> T
     ) throws -> T {
@@ -190,7 +190,7 @@ extension MemoryStream {
     }
 
     @inline(always)
-    public func consume(while predicate: (UInt8) -> Bool) throws {
+    public mutating func consume(while predicate: (UInt8) -> Bool) throws {
         try consume(mode: .untilEnd, while: predicate)
     }
 }
@@ -198,17 +198,17 @@ extension MemoryStream {
 // MARK: UniqueArray
 
 extension MemoryStream {
-    public func read(until byte: UInt8) throws -> UniqueArray<UInt8> {
+    public mutating func read(until byte: UInt8) throws -> UniqueArray<UInt8> {
         try read(until: byte, body: { UniqueArray(copying: $0) })
     }
 
     @inlinable
-    public func read(count: Int) throws -> UniqueArray<UInt8> {
+    public mutating func read(count: Int) throws -> UniqueArray<UInt8> {
         try read(count: count, body: { UniqueArray(copying: $0) })
     }
 
     @inlinable
-    public func read(
+    public mutating func read(
         mode: PredicateMode = .untilEnd,
         while predicate: (UInt8) -> Bool
     ) throws -> UniqueArray<UInt8> {
@@ -220,7 +220,7 @@ extension MemoryStream {
 
 extension MemoryStream {
     @inlinable
-    public func readLine<T: ~Copyable>(
+    public mutating func readLine<T: ~Copyable>(
         body: (Span<UInt8>) throws -> T
     ) throws -> T? {
         var byteCount = 0
@@ -248,7 +248,7 @@ extension MemoryStream {
     }
 
     @inlinable
-    public func readLine() throws -> UniqueString? {
+    public mutating func readLine() throws -> UniqueString? {
         try readLine { bytes in
             UniqueString(copying: bytes)
         }

@@ -5,7 +5,7 @@ import UniqueString
 @Test("StreamReader readUntilEnd()")
 func untilEnd() async throws {
     let helloBytes = [UInt8]("Hello, World!".utf8)
-    let stream = MemoryStream(copying: helloBytes.span)
+    var stream = MemoryStream(copying: helloBytes.span)
     let bytes = try await stream.readUntilEnd()
     #expect(bytes.array == helloBytes)
 }
@@ -14,7 +14,7 @@ func untilEnd() async throws {
 func untilEndAsString() async throws {
     let helloString = "Hello, World!"
     let helloBytes = [UInt8](helloString.utf8)
-    let stream = MemoryStream(copying: helloBytes.span)
+    var stream = MemoryStream(copying: helloBytes.span)
     let string = try await stream.readUntilEnd(as: UniqueString.self)
     #expect(string.string == helloString)
 }
@@ -22,7 +22,7 @@ func untilEndAsString() async throws {
 @Test("StreamReader readLine()")
 func readLine() throws {
     let lines = "Hello, World!\r\nHello, World!\r\n"
-    let stream = MemoryStream(lines)
+    var stream = MemoryStream(lines)
 
     expectLine(try stream.readLine(), "Hello, World!")
     expectLine(try stream.readLine(), "Hello, World!")
@@ -31,14 +31,14 @@ func readLine() throws {
 
 @Test("StreamReader readLine() without trailing newline")
 func readLineWithoutTrailingNewline() throws {
-    let stream = MemoryStream("Hello, World!")
+    var stream = MemoryStream("Hello, World!")
     expectLine(try stream.readLine(), "Hello, World!")
     expectLine(try stream.readLine(), nil)
 }
 
 @Test("StreamReader readLine() with bare LF")
 func readLineBareLF() throws {
-    let stream = MemoryStream("a\nb\n")
+    var stream = MemoryStream("a\nb\n")
     expectLine(try stream.readLine(), "a")
     expectLine(try stream.readLine(), "b")
     expectLine(try stream.readLine(), nil)
@@ -46,7 +46,7 @@ func readLineBareLF() throws {
 
 @Test("StreamReader readLine() with bare CR")
 func readLineBareCR() throws {
-    let stream = MemoryStream("a\rb\r")
+    var stream = MemoryStream("a\rb\r")
     expectLine(try stream.readLine(), "a")
     expectLine(try stream.readLine(), "b")
     expectLine(try stream.readLine(), nil)
@@ -54,7 +54,7 @@ func readLineBareCR() throws {
 
 @Test("StreamReader readLine() with empty lines")
 func readLineEmptyLines() throws {
-    let stream = MemoryStream("\n\n")
+    var stream = MemoryStream("\n\n")
     expectLine(try stream.readLine(), "")
     expectLine(try stream.readLine(), "")
     expectLine(try stream.readLine(), nil)
@@ -62,6 +62,48 @@ func readLineEmptyLines() throws {
 
 @Test("StreamReader readLine() on an empty stream")
 func readLineEmptyStream() throws {
-    let stream = MemoryStream(copying: Span())
+    var stream = MemoryStream(copying: Span())
     expectLine(try stream.readLine(), nil)
+}
+
+@Test("StreamReader next(is: Span)")
+func nextIsSpan() async throws {
+    var stream = MemoryStream("Hello, World!")
+    let helloBytes: [UInt8] = [0x48, 0x65, 0x6C, 0x6C, 0x6F] // Hello
+
+    let matches = try await stream.next(is: helloBytes.span)
+    #expect(matches)
+    let position = stream.position
+    #expect(position == 0) // next does not consume
+
+    let wrongBytes: [UInt8] = [0x48, 0x65, 0x6C, 0x6C, 0x70] // Hellp
+    let wrongMatches = try await stream.next(is: wrongBytes.span)
+    #expect(!wrongMatches)
+}
+
+@Test("StreamReader consume(sequence: Span)")
+func consumeSequenceSpan() async throws {
+    var stream = MemoryStream("Hello, World!")
+    let helloBytes: [UInt8] = [0x48, 0x65, 0x6C, 0x6C, 0x6F] // Hello
+
+    let consumed = try await stream.consume(sequence: helloBytes.span)
+    #expect(consumed)
+    let position = stream.position
+    #expect(position == 5)
+
+    let wrongBytes: [UInt8] = [0x48, 0x69] // Hi
+    let wrongConsumed = try await stream.consume(sequence: wrongBytes.span)
+    #expect(!wrongConsumed)
+    let unchanged = stream.position
+    #expect(unchanged == 5)
+}
+
+@Test("StreamReader consume(sequence: Span) with insufficient data")
+func consumeSequenceSpanInsufficientData() async throws {
+    var stream = MemoryStream("Hi")
+    let tooLong: [UInt8] = [0x48, 0x69, 0x21]
+
+    await #expect(throws: StreamError.insufficientData) {
+        _ = try await stream.consume(sequence: tooLong.span)
+    }
 }
