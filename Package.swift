@@ -20,6 +20,8 @@ let package = Package(
             name: "ASCII"),
         .package(
             name: "UniqueString"),
+        .package(
+            name: "Number"),
     ],
     targets: [
         .target(
@@ -27,6 +29,7 @@ let package = Package(
             dependencies: [
                 .product(name: "ASCII", package: "ASCII"),
                 .product(name: "UniqueString", package: "UniqueString"),
+                .product(name: "Number", package: "number"),
             ],
             swiftSettings: [
                 .enableExperimentalFeature("Lifetimes"),
