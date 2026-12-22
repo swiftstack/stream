@@ -118,3 +118,42 @@ func readUniqueStringRepairsUTF8() async throws {
     var lineStream = MemoryStream(copying: (bytes + [.lf]).span)
     expectLine(try await lineStream.readLine(), "a\u{FFFD}b")
 }
+
+@Test("read integers is big-endian")
+func readIntegersBigEndian() async throws {
+    var memory = MemoryStream(
+        copying: [0x01, 0x02, 0x03, 0x04, 0xFF, 0xFE].span)
+    let first = try memory.read(UInt16.self)
+    #expect(first == 0x0102)
+    let second = try memory.read(UInt16.self)
+    #expect(second == 0x0304)
+    let third = try memory.read(UInt16.self)
+    #expect(third == 0xFFFE)
+
+    var buffered = BufferedInputStream(
+        baseStream: MemoryStream(copying: [0x01, 0x02, 0x03, 0x04].span))
+    let bufferedFirst = try await buffered.read(UInt16.self)
+    #expect(bufferedFirst == 0x0102)
+    let bufferedSecond = try await buffered.read(UInt16.self)
+    #expect(bufferedSecond == 0x0304)
+}
+
+@Test("read Int8 preserves the sign")
+func readInt8Sign() async throws {
+    var memory = MemoryStream(copying: [0xFF, 0x80, 0x7F].span)
+    let minusOne = try memory.read(Int8.self)
+    #expect(minusOne == -1)
+    let minimum = try memory.read(Int8.self)
+    #expect(minimum == -128)
+    let maximum = try memory.read(Int8.self)
+    #expect(maximum == 127)
+
+    var buffered = BufferedInputStream(
+        baseStream: MemoryStream(copying: [0xFF, 0x80, 0x7F].span))
+    let bufferedMinusOne = try await buffered.read(Int8.self)
+    #expect(bufferedMinusOne == -1)
+    let bufferedMinimum = try await buffered.read(Int8.self)
+    #expect(bufferedMinimum == -128)
+    let bufferedMaximum = try await buffered.read(Int8.self)
+    #expect(bufferedMaximum == 127)
+}

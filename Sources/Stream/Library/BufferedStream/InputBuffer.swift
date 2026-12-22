@@ -349,11 +349,11 @@ extension InputBuffer {
         from base: inout Base
     ) async throws -> T {
         return try await read(count: MemoryLayout<T>.size, from: &base) { bytes in
-            var result: T = 0
-            for index in 0..<bytes.count {
-                result = result &<< 8 | T(truncatingIfNeeded: bytes[index])
+            bytes.withUnsafeBufferPointer { buffer in
+                UnsafeRawPointer(buffer.baseAddress!)
+                    .loadUnaligned(as: T.self)
+                    .bigEndian
             }
-            return result
         }
     }
 

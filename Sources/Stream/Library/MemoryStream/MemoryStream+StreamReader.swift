@@ -38,12 +38,13 @@ extension MemoryStream: StreamReader {
     public mutating func read<T: FixedWidthInteger>(_ type: T.Type) throws -> T {
         let count = MemoryLayout<T>.size
         try ensure(count: count)
-        var result: T = 0
-        for offset in 0..<count {
-            result = result &<< 8 | T(truncatingIfNeeded: storage[position + offset])
-        }
-        advance(by: count)
-        return result
+        defer { advance(by: count) }
+        return storage.span.extracting(position..<(position + count))
+            .withUnsafeBufferPointer { buffer in
+                UnsafeRawPointer(buffer.baseAddress!)
+                    .loadUnaligned(as: T.self)
+                    .bigEndian
+            }
     }
 
     public mutating func read<T: ~Copyable>(

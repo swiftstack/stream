@@ -99,6 +99,35 @@ func bufferedWriteSpan(capacity: Int, chunkSize: Int) async throws {
     precondition(output.baseStream.byteCount == size)
 }
 
+// MARK: - typed integer reads
+
+func memoryReadIntegers<T: FixedWidthInteger>(
+    _ type: T.Type,
+    count: Int
+) throws {
+    let bytes = [UInt8](repeating: 0, count: count * MemoryLayout<T>.size)
+    var memory = MemoryStream(copying: bytes.span)
+    var sum: T = 0
+    for _ in 0..<count {
+        sum &+= try memory.read(T.self)
+    }
+    precondition(sum == 0)
+}
+
+func bufferedReadIntegers<T: FixedWidthInteger>(
+    _ type: T.Type,
+    count: Int
+) async throws {
+    let bytes = [UInt8](repeating: 0, count: count * MemoryLayout<T>.size)
+    let memory = MemoryStream(copying: bytes.span)
+    var input = BufferedInputStream(baseStream: memory, capacity: 4096)
+    var sum: T = 0
+    for _ in 0..<count {
+        sum &+= try await input.read(T.self)
+    }
+    precondition(sum == 0)
+}
+
 // MARK: - run
 
 let configurations = [
@@ -130,6 +159,25 @@ try await measure("memory output (chunk 4096)") {
 }
 
 #endif
+
+try await measure("memory read UInt32 (1M)") {
+    try memoryReadIntegers(UInt32.self, count: 1_000_000)
+}
+try await measure("buffered read UInt32 (1M)") {
+    try await bufferedReadIntegers(UInt32.self, count: 1_000_000)
+}
+try await measure("memory read UInt64 (1M)") {
+    try memoryReadIntegers(UInt64.self, count: 1_000_000)
+}
+try await measure("buffered read UInt64 (1M)") {
+    try await bufferedReadIntegers(UInt64.self, count: 1_000_000)
+}
+try await measure("memory read Int8 (1M)") {
+    try memoryReadIntegers(Int8.self, count: 1_000_000)
+}
+try await measure("buffered read Int8 (1M)") {
+    try await bufferedReadIntegers(Int8.self, count: 1_000_000)
+}
 
 for chunkSize in [4096, 64] {
     try await measure("memory   write Span    (chunk \(chunkSize))") {
