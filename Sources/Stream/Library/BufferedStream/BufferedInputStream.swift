@@ -55,17 +55,27 @@ extension BufferedInputStream: Seekable where BaseStream: ~Copyable & Seekable {
         case .current where offset == 0:
             return
 
-        case .current where offset >= 0 && offset <= buffer.buffered:
+        case .current where offset > 0 && offset <= buffer.buffered:
             buffer.advanceReadPosition(by: offset)
 
-        case .current where offset > buffer.buffered:
-            let delta = offset - buffer.buffered
-            buffer.clear()
+        case .current:
+            let delta: Int
+            if offset >= 0 {
+                delta = offset - buffer.buffered
+            } else {
+                let (value, overflow) = offset.subtractingReportingOverflow(
+                    buffer.buffered)
+                guard !overflow else {
+                    throw StreamError.invalidSeekOffset
+                }
+                delta = value
+            }
             try await baseStream.seek(to: delta, from: .current)
+            buffer.clear()
 
         default:
-            buffer.clear()
             try await baseStream.seek(to: offset, from: origin)
+            buffer.clear()
         }
     }
 }

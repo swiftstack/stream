@@ -186,6 +186,38 @@ func seekForwardPastBuffered() async throws {
     #expect(byte10.array == [10])
 }
 
+@Test("seek backward relative to the buffered stream")
+func seekBackwardWithBufferedData() async throws {
+    let base = SeekableInputStream(Array(0..<10))
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
+
+    _ = try await stream.read(count: 1)
+    #expect(stream.baseStream.position == 4)
+    #expect(stream.buffered == 3)
+
+    try await stream.seek(to: -1, from: .current)
+    #expect(stream.baseStream.position == 0)
+    #expect(stream.buffered == 0)
+    #expect(try stream.position == 0)
+
+    let bytes = try await stream.read(count: 1)
+    #expect(bytes.array == [0])
+}
+
+@Test("seek backward overflow leaves the buffer intact")
+func seekBackwardOverflow() async throws {
+    let base = SeekableInputStream(Array(0..<10))
+    var stream = BufferedInputStream(baseStream: base, capacity: 4)
+
+    _ = try await stream.read(count: 1)
+    await #expect(throws: StreamError.invalidSeekOffset) {
+        try await stream.seek(to: Int.min, from: .current)
+    }
+    #expect(stream.baseStream.position == 4)
+    #expect(stream.buffered == 3)
+    #expect(try stream.position == 1)
+}
+
 @Test("seek inside the buffered window")
 func seekInsideBuffered() async throws {
     let base = SeekableInputStream([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])

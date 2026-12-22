@@ -291,7 +291,7 @@ extension InputBuffer {
         return try await read(count: MemoryLayout<T>.size, from: &base) { bytes in
             var result: T = 0
             for index in 0..<bytes.count {
-                result = result &<< 8 | T(bytes[index])
+                result = result &<< 8 | T(truncatingIfNeeded: bytes[index])
             }
             return result
         }

@@ -20,6 +20,17 @@ func bufferedStream() async throws {
     #expect(stream.input.buffered == 0)
 }
 
+@Test("BufferedStream reads negative signed integers")
+func bufferedStreamReadSignedInteger() async throws {
+    let bytes: [UInt8] = [0xFF, 0xFF, 0xFE]
+    var stream = BufferedStream(
+        baseStream: MemoryStream(copying: bytes.span),
+        capacity: 2)
+
+    #expect(try await stream.read(Int8.self) == -1)
+    #expect(try await stream.read(Int16.self) == -2)
+}
+
 @Test("BufferedStream default capacity")
 func bufferedStreamDefaultCapacity() async throws {
     let stream = BufferedStream(baseStream: TestStream())
@@ -66,6 +77,24 @@ func bufferedStreamPosition() async throws {
     #expect(stream.input.buffered == 1)
     #expect(stream.baseStream.position == 2)
     #expect(try stream.position == 1)
+}
+
+@Test("BufferedStream seek backward relative to buffered input")
+func bufferedStreamSeekBackward() async throws {
+    let memory = MemoryStream(copying: [0, 1, 2, 3, 4, 5, 6, 7].span)
+    var stream = BufferedStream(baseStream: memory, capacity: 8)
+
+    let readThree = try await stream.read(count: 3)
+    #expect(readThree.array == [0, 1, 2])
+    #expect(stream.input.buffered == 5)
+
+    try await stream.seek(to: -2, from: .current)
+    #expect(stream.input.buffered == 0)
+    #expect(try stream.position == 1)
+
+    let readOne = try await stream.read(count: 1)
+    #expect(readOne.array == [1])
+    #expect(try stream.position == 2)
 }
 
 @Test("BufferedStream seek clears buffered input")

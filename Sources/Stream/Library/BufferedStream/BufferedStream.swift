@@ -48,10 +48,30 @@ extension BufferedStream: Seekable where BaseStream: ~Copyable & Seekable {
         switch origin {
         case .current where offset == 0:
             return
+
+        case .current:
+            guard input.buffered == 0 || output.buffered == 0 else {
+                throw StreamError.ambiguousPosition
+            }
+            let delta: Int
+            if input.buffered > 0 {
+                let (value, overflow) = offset.subtractingReportingOverflow(
+                    input.buffered)
+                guard !overflow else {
+                    throw StreamError.invalidSeekOffset
+                }
+                delta = value
+            } else {
+                delta = offset
+            }
+            try await output.flush(to: &baseStream)
+            try await baseStream.seek(to: delta, from: .current)
+            input.clear()
+
         default:
             try await output.flush(to: &baseStream)
-            input.clear()
             try await baseStream.seek(to: offset, from: origin)
+            input.clear()
         }
     }
 }

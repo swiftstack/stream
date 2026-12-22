@@ -136,6 +136,24 @@ func bufferedInputStreamReaderReadFixedCapacity() async throws {
     #expect(stream.buffer.writeIndex == 10)
 }
 
+@Test("BufferedInputStream+StreamReader reads negative signed integers")
+func bufferedInputStreamReaderReadSignedInteger() async throws {
+    let bytes: [UInt8] = [
+        0xFF,
+        0xFF, 0xFE,
+        0xFF, 0xFF, 0xFF, 0xFE,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE,
+    ]
+    var stream = BufferedInputStream(
+        baseStream: MemoryStream(copying: bytes.span),
+        capacity: 4)
+
+    #expect(try await stream.read(Int8.self) == -1)
+    #expect(try await stream.read(Int16.self) == -2)
+    #expect(try await stream.read(Int32.self) == -2)
+    #expect(try await stream.read(Int64.self) == -2)
+}
+
 @Test("BufferedInputStream+StreamReader read byte")
 func bufferedInputStreamReaderReadByte() async throws {
     var stream = BufferedInputStream(
