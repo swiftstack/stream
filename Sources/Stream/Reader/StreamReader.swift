@@ -113,10 +113,11 @@ extension StreamReader where Self: ~Copyable {
     public mutating func next(is elements: Span<UInt8>) async throws -> Bool {
         try await peek(count: elements.count) { bytes in
             guard bytes.count == elements.count else { return false }
-            for index in 0..<bytes.count {
-                guard bytes[index] == elements[index] else { return false }
+            return bytes.withUnsafeBufferPointer { lhs in
+                elements.withUnsafeBufferPointer { rhs in
+                    lhs.elementsEqual(rhs)
+                }
             }
-            return true
         }
     }
 
